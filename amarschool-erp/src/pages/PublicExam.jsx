@@ -265,7 +265,11 @@ export default function PublicExam() {
     if (auto) { /* no-op — the result screen shows the auto-submit happened */ }
   }
 
-  const pick = (qid, oi) => setAnswers((a) => ({ ...a, [qid]: oi }))
+  const pick = (qid, oi) => setAnswers((a) => {
+    /* once answered, a locked question can never be changed */
+    if (exam?.lockAnswer && a[qid] !== undefined && a[qid] !== null) return a
+    return { ...a, [qid]: oi }
+  })
 
   const shell = (children) => <FormShell form={{ title: exam?.title || 'অনলাইন পরীক্ষা', desc: exam?.desc || '', kind: 'exam' }}>{children}</FormShell>
 
@@ -475,7 +479,7 @@ export default function PublicExam() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--line)', position: 'sticky', top: 0, background: 'var(--surface, #fff)', zIndex: 5 }}>
         <div>
           <b>{exam.title}</b>
-          <div className="hint">{who.name} · উত্তর দেওয়া {answered}/{order.length}</div>
+          <div className="hint">{who.name} · উত্তর দেওয়া {answered}/{order.length}{exam.lockAnswer ? ' · 🔒 উত্তর একবার দিলে বদলানো যাবে না' : ''}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div className="hint">বাকি সময়</div>
@@ -483,7 +487,10 @@ export default function PublicExam() {
         </div>
       </div>
       <div style={{ padding: 16, maxWidth: 820, margin: '0 auto' }}>
-        {order.map((q, i) => (
+        {order.map((q, i) => {
+          const answered = answers[q.id] !== undefined && answers[q.id] !== null
+          const locked = !!exam.lockAnswer && answered
+          return (
           <div key={q.id} style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
             <div style={{ fontWeight: 600, marginBottom: 8 }}>{i + 1}. {q.text || '—'} <span className="hint">({q.marks} নম্বর)</span></div>
             <div style={{ display: 'grid', gap: 6 }}>
@@ -491,17 +498,21 @@ export default function PublicExam() {
                 const on = answers[q.id] === oi
                 return (
                   <label key={oi} style={{
-                    display: 'flex', gap: 9, alignItems: 'center', padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
+                    display: 'flex', gap: 9, alignItems: 'center', padding: '8px 10px', borderRadius: 8,
+                    cursor: locked ? 'default' : 'pointer',
                     border: `1px solid ${on ? '#2a5298' : 'var(--line)'}`, background: on ? 'rgba(42,82,152,0.08)' : 'transparent',
+                    opacity: locked && !on ? 0.55 : 1,
                   }}>
-                    <input type="radio" name={q.id} checked={on} onChange={() => pick(q.id, oi)} />
+                    <input type="radio" name={q.id} checked={on} disabled={locked} onChange={() => pick(q.id, oi)} />
                     <span>{o || `অপশন ${oi + 1}`}</span>
                   </label>
                 )
               })}
             </div>
+            {locked && <div className="hint" style={{ marginTop: 6 }}>🔒 উত্তর লক হয়েছে — আর পরিবর্তন করা যাবে না।</div>}
           </div>
-        ))}
+          )
+        })}
         <button className="btn primary" type="button" disabled={busy} onClick={() => submit(false)}
           style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}>
           {busy ? 'জমা হচ্ছে…' : 'পরীক্ষা শেষ করে জমা দিন / Submit'}

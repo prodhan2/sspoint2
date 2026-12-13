@@ -8,8 +8,8 @@
    Each Exam's `id` is its public address: /x/<id>.
 
    Exam     = { id, title, subject, cls, desc, durationMins, passMarks,
-                startAt, endAt, shuffle, showResultNow, enabled, accepting,
-                createdAt, questions: [Question] }
+                startAt, endAt, shuffle, showResultNow, lockAnswer, enabled,
+                accepting, createdAt, questions: [Question] }
    Question = { id, text, options: [string], correct: <index>, marks, explain }
    ───────────────────────────────────────────────────────────── */
 
@@ -35,6 +35,7 @@ export const makeExam = (patch = {}) => ({
   endAt: '',
   shuffle: false,
   showResultNow: true,
+  lockAnswer: true,
   enabled: true,
   accepting: true,
   createdAt: new Date().toISOString(),
@@ -73,6 +74,7 @@ export const normalizeExam = (e) => ({
   endAt: toStr(e?.endAt),
   shuffle: e?.shuffle === true,
   showResultNow: e?.showResultNow !== false,
+  lockAnswer: e?.lockAnswer !== false,
   enabled: e?.enabled !== false,
   accepting: e?.accepting !== false,
   createdAt: toStr(e?.createdAt) || new Date().toISOString(),

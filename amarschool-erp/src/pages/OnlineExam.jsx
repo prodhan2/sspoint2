@@ -224,7 +224,7 @@ export default function OnlineExam() {
                     <div className="field" style={{ marginTop: 4 }}><label>বিবরণ / Description</label>
                       <textarea className="inp" rows={2} style={{ width: '100%', resize: 'vertical' }} value={exam.desc} onChange={(e) => update({ desc: e.target.value })} /></div>
                     <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginTop: 8 }}>
-                      {[['enabled', 'চালু / Enabled'], ['accepting', 'উত্তর গ্রহণ / Accepting'], ['shuffle', 'প্রশ্ন এলোমেলো / Shuffle'], ['showResultNow', 'সাথে সাথে ফল / Show result']].map(([k, label]) => (
+                      {[['enabled', 'চালু / Enabled'], ['accepting', 'উত্তর গ্রহণ / Accepting'], ['shuffle', 'প্রশ্ন এলোমেলো / Shuffle'], ['showResultNow', 'সাথে সাথে ফল / Show result'], ['lockAnswer', 'উত্তর একবার দিলে বদলানো যাবে না / Lock answer']].map(([k, label]) => (
                         <label key={k} style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 13 }}>
                           <input type="checkbox" checked={!!exam[k]} onChange={(e) => update({ [k]: e.target.checked })} /> {label}
                         </label>

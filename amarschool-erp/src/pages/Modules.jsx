@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { PageHead, Card, Badge, Stat, Avatar, Progress, Modal, SearchBox, StatusBadge } from '../components/ui'
 import Icon from '../components/icons'
 import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
 import { syncNow } from '../lib/sync'
+import { getForms } from '../lib/firebase'
 
 const money = (n) => '৳' + Number(n).toLocaleString('en-US')
 
@@ -16,7 +17,25 @@ export function Admissions() {
   const [sel, setSel] = useState(null)
   const [q, setQ] = useState('')
   const [form, setForm] = useState(null)
-  const formLink = `${globalThis.window?.location?.origin || 'https://sspoint-edu.vercel.app'}/admissions/new`
+  const [admForm, setAdmForm] = useState(null)
+  /* যেকোনো ফিল্ড শূন্য ছাড়া বাকি সব অতিরিক্ত তথ্য Review মডালে দেখা যাবে */
+  const KNOWN = ['id', 'name', 'cls', 'guardian', 'mobile', 'docs', 'test', 'status', 'date', 'source', 'prevSchool', 'blood', '__k', '__id']
+
+  useEffect(() => {
+    let live = true
+    getForms().then((list) => { if (live) setAdmForm(list.find((f) => f.kind === 'admission') || null) })
+    return () => { live = false }
+  }, [])
+
+  const origin = globalThis.window?.location?.origin || 'https://sspoint1.web.app'
+  /* the admission form's own unique id — /f/<id>, with the legacy link as a fallback */
+  const formLink = admForm ? `${origin}/f/${admForm.id}` : `${origin}/admissions/new`
+  const labelOf = (k) => {
+    if (!admForm) return k
+    if (admForm.labels?.[k]) return admForm.labels[k]
+    const f = (admForm.fields || []).find((x) => x.key === k)
+    return f ? f.label : k
+  }
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(formLink) } catch { /* clipboard blocked */ }
     toast(`আবেদন ফরম লিংক কপি হয়েছে — ${formLink}`)
@@ -109,6 +128,22 @@ export function Admissions() {
             <dt>Previous School</dt><dd>{sel.prevSchool || '—'}</dd>
             <dt>Blood Group</dt><dd>{sel.blood || '—'}</dd>
           </dl>
+          {(() => {
+            const extra = Object.entries(sel).filter(([k, v]) =>
+              !KNOWN.includes(k) && v != null && v !== '' && typeof v !== 'object')
+            if (!extra.length) return null
+            return (
+              <>
+                <div className="divider" />
+                <h4 style={{ fontSize: 13, marginBottom: 8 }}>অতিরিক্ত তথ্য / Additional info</h4>
+                <dl className="kv">
+                  {extra.map(([k, v]) => (
+                    <React.Fragment key={k}><dt>{labelOf(k)}</dt><dd>{String(v)}</dd></React.Fragment>
+                  ))}
+                </dl>
+              </>
+            )
+          })()}
           <div className="divider" />
           <h4 style={{ fontSize: 13, marginBottom: 8 }}>Documents</h4>
           {['Birth Certificate', 'Previous Marksheet', 'Guardian NID', 'Photo'].map((d, i) => (

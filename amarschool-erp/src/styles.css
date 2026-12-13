@@ -1351,6 +1351,8 @@ input, select, textarea { font-size: 15px; }
 .al-role b { font-size: 13.2px; font-weight: 700; }
 .al-role i { font-style: normal; font-size: 10.6px; color: var(--muted); }
 .al-foot { margin-top: 20px; text-align: center; font-size: 11px; color: var(--muted); }
+.al-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; color: var(--muted); font-size: 11px; }
+.al-or::before, .al-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 
 @media (max-width: 860px) {
   .al { grid-template-columns: 1fr; }

@@ -549,6 +549,8 @@ export function Users() {
   const { db } = useData()
   const [rows, setRows] = useState(null)          // login directory (null = loading)
   const [form, setForm] = useState(null)
+  const [filter, setFilter] = useState('all')     // all | pending | approved
+  const [view, setView] = useState(null)          // self-registered entry being inspected
   const [busy, setBusy] = useState(false)
 
   const reload = useCallback(async () => {
@@ -579,7 +581,13 @@ export function Users() {
   const toggleApproval = async (u) => {
     setBusy(true)
     try {
-      await saveDirectoryEntry({ ...u, email: u.email, approved: !u.approved })
+      const approving = !u.approved
+      const patch = { ...u, email: u.email, approved: approving }
+      /* a self-registered student has no id yet — assign one on first approval */
+      if (approving && String(u.role || '').toLowerCase() === 'student' && !u.studentId) {
+        patch.studentId = nextStudentId()
+      }
+      await saveDirectoryEntry(patch)
       await reload()
       toast(`${u.name || u.email} → ${u.approved ? 'ব্লকড' : 'অনুমোদিত'}`)
     } catch (e) { toast(String(e.message || e), 'error') }
@@ -627,15 +635,24 @@ export function Users() {
 
   const list = rows || []
   const approvedCount = list.filter((u) => u.approved).length
+  const pendingCount = list.filter((u) => !u.approved).length
+  const filtered = list.filter((u) => (filter === 'approved' ? !!u.approved : filter === 'pending' ? !u.approved : true))
   const isStudentForm = form && String(form.role).toLowerCase() === 'student'
 
   return (
     <>
       <PageHead
         title="ইউজার ও রোল / Users & Roles"
-        sub={`লগইন অ্যাকাউন্ট ও অ্যাডমিন অনুমোদন · ${approvedCount}/${list.length} অনুমোদিত`}
+        sub={`লগইন অ্যাকাউন্ট ও অ্যাডমিন অনুমোদন · ${approvedCount}/${list.length} অনুমোদিত${pendingCount ? ` · অনুমোদনের অপেক্ষায় ${pendingCount} জন` : ''}`}
         actions={<button className="btn primary" onClick={openForm}><Icon name="plus" size={15} /> নতুন ইউজার</button>}
       />
+      <div className="chips" style={{ marginBottom: 14 }}>
+        {[['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved']].map(([id, label]) => (
+          <button key={id} className={'chip' + (filter === id ? ' active' : '')} onClick={() => setFilter(id)}>
+            {label}{id === 'pending' && pendingCount ? ` (${pendingCount})` : ''}
+          </button>
+        ))}
+      </div>
       <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 2.2fr) minmax(0, 1fr)' }}>
         <Card noBody title="লগইন অ্যাকাউন্ট তালিকা">
           <div className="table-wrap">
@@ -643,10 +660,21 @@ export function Users() {
               <thead><tr><th>User</th><th>ID</th><th>Role</th><th>Login Access</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {rows === null && <tr><td colSpan={6} className="hint" style={{ padding: 16 }}>লোড হচ্ছে…</td></tr>}
-                {rows !== null && !list.length && <tr><td colSpan={6} className="hint" style={{ padding: 16 }}>এখনো কোনো লগইন অ্যাকাউন্ট নেই — “নতুন ইউজার” দিয়ে যোগ করুন।</td></tr>}
-                {list.map((u) => (
+                {rows !== null && !filtered.length && <tr><td colSpan={6} className="hint" style={{ padding: 16 }}>
+                  {filter === 'all' ? 'এখনো কোনো লগইন অ্যাকাউন্ট নেই — “নতুন ইউজার” দিয়ে যোগ করুন।' : 'এই ফিল্টারে কোনো অ্যাকাউন্ট নেই।'}
+                </td></tr>}
+                {filtered.map((u) => (
                   <tr key={u.email}>
-                    <td><div className="person"><Avatar name={u.name || u.email} size={30} /><div><b>{u.name || '—'}</b><span>{u.email}</span></div></div></td>
+                    <td>
+                      <div className="person">
+                        <Avatar name={u.name || u.email} size={30} />
+                        <div>
+                          <b>{u.name || '—'}</b>
+                          <span>{u.email}</span>
+                          {u.source === 'self' && <Badge tone="amber">Self-registered</Badge>}
+                        </div>
+                      </div>
+                    </td>
                     <td><b style={{ fontSize: 12.6 }}>{u.studentId || '—'}</b></td>
                     <td><Badge tone="blue">{roleLabel[String(u.role || '').toLowerCase()] || u.role || '—'}</Badge></td>
                     <td>
@@ -658,6 +686,9 @@ export function Users() {
                     <td><Badge tone={u.approved ? 'green' : 'red'}>{u.approved ? 'Approved' : 'Pending'}</Badge></td>
                     <td>
                       <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
+                        {u.source === 'self' && (
+                          <button className="btn sm" disabled={busy} onClick={() => setView(u)}>View</button>
+                        )}
                         <button className="btn sm" disabled={busy} onClick={() => removeUser(u)}>Delete</button>
                       </div>
                     </td>
@@ -729,6 +760,34 @@ export function Users() {
           <p className="hint" style={{ marginTop: 10 }}>
             লগইন শুধু Google দিয়ে — এই ইমেইলের Google অ্যাকাউন্ট দিয়েই ইউজার সাইন ইন করবে। নতুন ইউজার ডিফল্টভাবে অনুমোদিত (on) থাকবে।
           </p>
+        </Modal>
+      )}
+
+      {view && (
+        <Modal title={`রেজিস্ট্রেশন তথ্য · ${view.name || view.email}`} onClose={() => setView(null)}
+          footer={<>
+            <button className="btn" onClick={() => setView(null)}>Close</button>
+            <button className="btn primary" disabled={busy}
+              onClick={async () => { await toggleApproval(view); setView(null) }}>
+              {view.approved ? 'ব্লক করুন' : 'অনুমোদন করুন'}
+            </button>
+          </>}>
+          <dl className="kv" style={{ gridTemplateColumns: '150px 1fr', fontSize: 13 }}>
+            <dt>Name</dt><dd>{view.name || '—'}</dd>
+            <dt>Google email</dt><dd>{view.email}</dd>
+            <dt>Role</dt><dd>{roleLabel[String(view.role || '').toLowerCase()] || view.role || '—'}</dd>
+            <dt>Status</dt><dd>{view.approved ? 'Approved' : 'Pending'}</dd>
+            {view.registeredAt && <><dt>Registered</dt><dd>{String(view.registeredAt).slice(0, 10)}</dd></>}
+            {Object.entries(view.data || {}).map(([k, v]) => (
+              <React.Fragment key={k}>
+                <dt>{k}</dt>
+                <dd>{typeof v === 'boolean' ? (v ? 'Yes' : 'No') : (String(v ?? '').trim() || '—')}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+          {!Object.keys(view.data || {}).length && (
+            <p className="hint" style={{ marginTop: 10 }}>অতিরিক্ত কোনো তথ্য জমা দেওয়া হয়নি।</p>
+          )}
         </Modal>
       )}
     </>

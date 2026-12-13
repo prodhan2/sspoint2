@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
 import { roleLabel } from '../nav'
-import { Logo } from '../components/icons'
+import Icon, { Logo } from '../components/icons'
 import { Toasts } from '../components/ui'
 import { signInWithGoogle as fbGoogle, resolveUser, finishRedirect, auth } from '../lib/firebase'
 
@@ -54,7 +54,7 @@ export default function Login() {
     if (profile?.blocked) {
       const email = profile.email || ''
       if (profile.reason === 'no-account') setBlocked(`এই Google অ্যাকাউন্ট (${email}) সিস্টেমে নেই — অ্যাডমিনকে অ্যাকাউন্ট তৈরি করতে বলুন।`)
-      else if (profile.reason === 'pending') setBlocked(`এই Google অ্যাকাউন্ট (${email}) এখনো অ্যাডমিন অনুমোদন পায়নি।`)
+      else if (profile.reason === 'pending') setBlocked(`এই Google অ্যাকাউন্ট (${email}) এখনো অ্যাডমিন অনুমোদন পায়নি — আপনার রেজিস্ট্রেশন পর্যালোচনার অপেক্ষায় আছে। অনুমোদিত হলে এই অ্যাকাউন্ট দিয়েই সাইন ইন করতে পারবেন।`)
       else setBlocked(`এই Google অ্যাকাউন্ট (${email}) ভিতরে ঢুকতে পারবে না।`)
       setGBusy(false)
       return
@@ -161,7 +161,16 @@ export default function Login() {
             {gBusy ? 'Google খোলা হচ্ছে…' : `${active.bn} হিসেবে Google দিয়ে লগইন`}
           </button>
 
-          <div className="al-foot">© {new Date().getFullYear()} {brand}</div>
+          <div className="al-or"><span>অথবা / or</span></div>
+
+          <Link className="btn" to="/register" style={{ width: '100%', justifyContent: 'center' }}>
+            <Icon name="plus" size={15} /> Student / Teacher হিসেবে রেজিস্ট্রেশন করুন
+          </Link>
+
+          <div className="al-foot">
+            নতুন? আগে রেজিস্ট্রেশন করুন — অ্যাডমিন অনুমোদনের পর এই Google অ্যাকাউন্ট দিয়েই লগইন করবেন।
+            <div style={{ marginTop: 6 }}>© {new Date().getFullYear()} {brand}</div>
+          </div>
         </div>
         <Toasts toasts={toasts} />
       </main>

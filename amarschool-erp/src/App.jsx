@@ -6,9 +6,12 @@ import { canAccess, roleLabel } from './nav'
 import { useData } from './context/DataContext'
 import Shell from './components/Shell'
 import Login from './pages/Login'
+import PublicForm from './pages/PublicForm'
+import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Students, { AddStudent, Promotion } from './pages/Students'
 import Teachers from './pages/Teachers'
+import FormBuilder from './pages/FormBuilder'
 import Classes, { Subjects } from './pages/Classes'
 import Attendance, { AttendanceReport } from './pages/Attendance'
 import { Routine, Assignments, Library, IdCards, Syllabus } from './pages/Academic'
@@ -158,6 +161,12 @@ export default function App() {
     <>
     <AppearanceSync />
     <Routes>
+      {/* public — any admin-built form by its unique id (online admission, registration …) */}
+      <Route path="/f/:formId" element={<PublicForm />} />
+      {/* public — legacy admission link kept alive, resolves to the admission form */}
+      <Route path="/admissions/new" element={<PublicForm kind="admission" />} />
+      {/* public — student/teacher self-registration hub (pending admin approval) */}
+      <Route path="/register" element={<Register />} />
       {!user ? (
         <>
           {/* signed out: straight to the sign-in form — no public landing page */}
@@ -218,6 +227,8 @@ export default function App() {
 
         {/* Administration */}
         <Route path="users" element={<RoleGuard path="/users"><Users /></RoleGuard>} />
+        <Route path="registration-form" element={<Navigate to="/forms" replace />} />
+        <Route path="forms" element={<RoleGuard path="/forms"><FormBuilder /></RoleGuard>} />
         <Route path="alumni" element={<RoleGuard path="/alumni"><Alumni /></RoleGuard>} />
         <Route path="branches" element={<RoleGuard path="/branches"><Branches /></RoleGuard>} />
         <Route path="audit" element={<RoleGuard path="/audit"><AuditLog /></RoleGuard>} />

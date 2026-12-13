@@ -104,6 +104,7 @@ export const nav = [
     caption: 'Administration',
     items: [
       { label: 'User & Roles', labelBn: 'ইউজার ও রোল', icon: 'users', path: '/users', roles: ['admin'] },
+      { label: 'Form Builder', labelBn: 'ফরম বিল্ডার', icon: 'doc', path: '/forms', roles: ['admin'] },
       { label: 'Alumni', labelBn: 'প্রাক্তন', icon: 'alumni', path: '/alumni', roles: ['admin'] },
       { label: 'Branches', labelBn: 'শাখা', icon: 'branch', path: '/branches', roles: ['admin'] },
       { label: 'Audit Log', labelBn: 'লগ', icon: 'audit', path: '/audit', roles: ['admin'] },

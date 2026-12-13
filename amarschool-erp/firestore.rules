@@ -36,7 +36,16 @@ service cloud.firestore {
     match /directory/{email} {
       allow read: if isAdmin()
                   || (request.auth != null && request.auth.token.email.lower() == email);
-      allow create, update, delete: if isAdmin();
+      // public self-registration: a signed-out visitor may CREATE a pending entry
+      // (approved:false) for their own Google email. Approving stays admin-only.
+      allow create: if isAdmin()
+                    || (request.resource.data.email == email
+                        && request.resource.data.approved == false
+                        && request.resource.data.role in ['student', 'teacher']
+                        && request.resource.data.name is string
+                        && request.resource.data.name.size() > 0
+                        && request.resource.data.name.size() <= 120);
+      allow update, delete: if isAdmin();
     }
 
     match /admins/{uid} {
@@ -51,6 +60,26 @@ service cloud.firestore {
     match /schools/{school}/{document=**} {
       // approved students/teachers may read school data; only admins may write
       allow read: if isAdmin() || isApprovedMember();
+      allow write: if isAdmin();
+    }
+
+    // online admission form — a signed-out visitor may CREATE one admission row
+    // (only docs in the `admissions` slice). read/update/delete stay admin-only.
+    match /schools/{school}/data/{docId} {
+      allow create: if request.resource.data.__k == 'admissions'
+        && request.resource.data.id is string
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.size() >= 6
+        && request.resource.data.mobile.size() <= 20;
+    }
+
+    // public registration form schema — readable by the signed-out /register page,
+    // writable by an admin only (holds no private school data)
+    match /schools/{school}/public/{docId} {
+      allow read: if true;
       allow write: if isAdmin();
     }
 

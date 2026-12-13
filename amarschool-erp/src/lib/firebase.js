@@ -14,6 +14,7 @@ import {
   getFirestore, doc, getDoc, setDoc, addDoc, collection, getDocs, deleteDoc,
   query, where,
 } from 'firebase/firestore'
+import { normalizeForms } from './forms'
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyDh4NtVQ7gLIzljzkh0zDmb7lKmcsm-UKQ',
@@ -216,6 +217,62 @@ export const fsGetSingleton = async (key) => {
 }
 export const fsSetSingleton = async (key, value) => {
   await setDoc(doc(db, 'schools', SCHOOL_ID, 'singles', key), { value }, { merge: true })
+}
+
+/* ── public admission form ────────────────────────────────────
+   A signed-out visitor may CREATE one admission row (doc id `admissions__*`).
+   Reads / updates / deletes stay admin-only — see firestore.rules. */
+export const submitApplication = async (payload) => {
+  const id = 'APP-' + Date.now().toString(36).toUpperCase()
+  await setDoc(doc(db, 'schools', SCHOOL_ID, 'data', `admissions__${id}`), {
+    ...payload,
+    id,
+    __k: 'admissions',
+    __id: id,
+    date: new Date().toISOString().slice(0, 10),
+    docs: 'Incomplete',
+    test: '—',
+    status: 'Pending',
+    source: 'public',
+  })
+  return id
+}
+
+/* ── admin-built public forms ─────────────────────────────────
+   Every public form (admission / registration) lives in one tiny,
+   world-readable schema doc: `schools/{id}/public/forms` = { list: [Form] }.
+   Each Form's `id` is its unique public address — /f/<id>.
+   An older doc (`public/registrationForm`) is still read as a fallback
+   so nothing breaks before an admin saves the new list. */
+export const getForms = async () => {
+  try {
+    const snap = await getDoc(doc(db, 'schools', SCHOOL_ID, 'public', 'forms'))
+    if (snap.exists()) return normalizeForms(snap.data())
+    const legacy = await getDoc(doc(db, 'schools', SCHOOL_ID, 'public', 'registrationForm'))
+    return normalizeForms(legacy.exists() ? legacy.data() : null)
+  } catch { return normalizeForms(null) }
+}
+
+export const saveForms = async (list) => {
+  await setDoc(doc(db, 'schools', SCHOOL_ID, 'public', 'forms'), { list }, { merge: true })
+  return true
+}
+
+/* public self-registration → `directory/{email}` with approved:false.
+   Firebase rules allow this create-only; only an admin may approve. */
+export const submitRegistration = async ({ role, name, email, data }) => {
+  const key = emailKey(email)
+  if (!key) throw new Error('email প্রয়োজন')
+  await setDoc(doc(db, DIRECTORY_COLLECTION, key), {
+    email: key,
+    name: String(name || '').trim(),
+    role: String(role || 'student').toLowerCase(),
+    approved: false,
+    source: 'self',
+    registeredAt: new Date().toISOString(),
+    data: data || {},
+  })
+  return key
 }
 
 /* push notification log (Shell) */

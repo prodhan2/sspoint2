@@ -71,7 +71,9 @@ service cloud.firestore {
       // public leaderboard: anyone may READ an exam-attempt row (never an
       // admission row) so a signed-out student can see the ranking right
       // after submitting. Queries must filter on __k to satisfy this rule.
-      allow read: if resource.data.__k == 'examSubmissions';
+      // an exam-lock row holds a student's email, so it needs a signed-in reader.
+      allow read: if resource.data.__k == 'examSubmissions'
+                    || (request.auth != null && resource.data.__k == 'examLocks');
 
       allow create: if request.resource.data.__k == 'admissions'
         && request.resource.data.id is string
@@ -94,6 +96,17 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 120
         && request.resource.data.score is number
         && request.resource.data.total is number;
+
+      // one attempt per student: a signed-in, approved member may CREATE a
+      // lock row the moment they start an exam. Never overwrite an existing
+      // lock, so a student cannot re-enter an exam they have already begun.
+      allow create: if request.auth != null
+        && (isAdmin() || isApprovedMember())
+        && request.resource.data.__k == 'examLocks'
+        && request.resource.data.examId is string
+        && request.resource.data.examId.size() > 0
+        && request.resource.data.email is string
+        && request.resource.data.email == request.auth.token.email.lower();
     }
 
     // public registration form schema — readable by the signed-out /register page,

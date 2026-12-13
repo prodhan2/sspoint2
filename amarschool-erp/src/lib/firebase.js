@@ -314,6 +314,40 @@ export const getExamAttempts = async (examId) => {
   }
 }
 
+/* one attempt per student per exam: the moment a student STARTS an exam we
+   write a lock row (`examLocks__<examId>__<email>`). Once it exists, that
+   account can never take (or re-enter) that exam again — even after a
+   refresh, tab close or the browser back button. */
+const examLockId = (examId, email) => `examLocks__${examId}__${String(email || '').trim().toLowerCase()}`
+
+export const getExamLock = async (examId, email) => {
+  const key = String(email || '').trim().toLowerCase()
+  if (!examId || !key) return null
+  try {
+    const snap = await getDoc(doc(db, 'schools', SCHOOL_ID, 'data', examLockId(examId, key)))
+    return snap.exists() ? snap.data() : null
+  } catch (e) {
+    console.warn('[sspoint] getExamLock failed', e)
+    return null
+  }
+}
+
+export const saveExamLock = async ({ examId, email, name, roll, cls, examTitle }) => {
+  const key = String(email || '').trim().toLowerCase()
+  if (!examId || !key) throw new Error('exam lock প্রয়োজন হয় examId ও email')
+  await setDoc(doc(db, 'schools', SCHOOL_ID, 'data', examLockId(examId, key)), {
+    examId,
+    examTitle: examTitle || '',
+    email: key,
+    name: String(name || '').trim(),
+    roll: String(roll || '').trim(),
+    cls: String(cls || '').trim(),
+    __k: 'examLocks',
+    startedAt: new Date().toISOString(),
+  })
+  return key
+}
+
 /* public self-registration → `directory/{email}` with approved:false.
    Firebase rules allow this create-only; only an admin may approve. */
 export const submitRegistration = async ({ role, name, email, data }) => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import FormShell from '../components/FormShell'
-import { getOnlineExams, submitExamAttempt, getExamAttempts, signInWithGoogle, finishRedirect, watchAuth, resolveUser } from '../lib/firebase'
+import { getOnlineExams, submitExamAttempt, getExamAttempts, signInWithGoogle, finishRedirect, watchAuth, resolveUser, getExamLock, saveExamLock } from '../lib/firebase'
 import { findExam, scoreAttempt, totalMarks, examWindow, shuffled, fmtClock, rankAttempts, rankOf } from '../lib/exams'
 import { usePrint } from '../lib/print'
 import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
@@ -100,6 +100,7 @@ export default function PublicExam() {
   const [profile, setProfile] = useState(null)
   const [gateErr, setGateErr] = useState('')
   const [gBusy, setGBusy] = useState(false)
+  const [lock, setLock] = useState(null)          // server-side one-attempt lock for this account
   const [answers, setAnswers] = useState({})
   const [left, setLeft] = useState(0)
   const [result, setResult] = useState(null)
@@ -141,6 +142,15 @@ export default function PublicExam() {
         setProfile(p)
         setWho({ name: p.name || '', roll: p.roll || '', cls: p.cls || '' })
         try { setDupe(!!localStorage.getItem(`sspoint_exam_done_${examId}_${String(p.email || '').toLowerCase()}`)) } catch { /* ignore */ }
+        /* server-side one-attempt lock — a student who already started this exam
+           can never re-enter (survives refresh, tab close and the back button) */
+        if (p.role === 'student') {
+          const lk = await getExamLock(examId, p.email)
+          if (!live) return
+          setLock(lk)
+        } else {
+          setLock(null)
+        }
         setGate('ready')
       })
     })()
@@ -171,9 +181,26 @@ export default function PublicExam() {
 
   const window_ = exam ? examWindow(exam) : { open: false, reason: 'open' }
 
-  const start = () => {
+  const start = async () => {
+    if (busy) return
     setErr('')
     if (!String(who.name).trim()) { setErr('অ্যাকাউন্ট থেকে নাম পাওয়া যায়নি — আবার সাইন ইন করুন।'); return }
+    /* lock this exam to this account BEFORE starting — one attempt only, no re-entry */
+    if (profile?.role === 'student') {
+      setBusy(true)
+      try {
+        await saveExamLock({ examId: exam.id, examTitle: exam.title, email: profile.email, name: who.name, roll: who.roll, cls: who.cls })
+        setLock(true)
+      } catch (e) {
+        /* likely already locked (another tab) — re-check and block */
+        const lk = await getExamLock(exam.id, profile.email).catch(() => null)
+        setBusy(false)
+        if (lk) { setLock(lk); return }
+        setErr('পরীক্ষা শুরু করা যায়নি — ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।')
+        return
+      }
+      setBusy(false)
+    }
     setPhase('taking')
     setLeft(exam.durationMins * 60)
     submittedRef.current = false
@@ -185,6 +212,15 @@ export default function PublicExam() {
       })
     }, 1000)
   }
+
+  /* warn before a refresh / tab-close while the exam is running — leaving locks
+     the exam for this account, so an accidental reload cannot be undone */
+  useEffect(() => {
+    if (phase !== 'taking') return undefined
+    const onBefore = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', onBefore)
+    return () => window.removeEventListener('beforeunload', onBefore)
+  }, [phase])
 
   /* auto-submit the moment the clock hits zero */
   useEffect(() => {
@@ -384,6 +420,25 @@ export default function PublicExam() {
       )
     }
 
+    /* server-side one-attempt lock (or a previous local attempt) → no re-entry */
+    if (lock || dupe) {
+      return shell(
+        <>
+          <h2 className="al-h">{exam.title} <span>/ Locked</span></h2>
+          <div className="lg-err"><span>আপনি ইতিমধ্যে এই পরীক্ষায় অংশ নিয়েছেন।</span></div>
+          <p className="al-sub">
+            প্রতি শিক্ষার্থী একটি পরীক্ষা কেবল <b>একবারই</b> দিতে পারে — একবার শুরু করার পর আর ঢোকা যায় না (refresh, tab বন্ধ বা back button করলেও)।
+          </p>
+          <p className="al-sub">
+            {who.name}
+            {profile?.email ? <> · <span className="hint">{profile.email}</span></> : null}
+          </p>
+          <p className="al-sub">কোনো সমস্যা হলে স্কুল অফিসে যোগাযোগ করুন।</p>
+          <div className="al-foot">© {new Date().getFullYear()} SSPoint ERP</div>
+        </>
+      )
+    }
+
     return shell(
       <form onSubmit={(e) => { e.preventDefault(); start() }}>
         <h2 className="al-h">{exam.title} <span>/ Exam</span></h2>
@@ -392,7 +447,6 @@ export default function PublicExam() {
           {exam.subject || exam.cls ? ' · ' : ''}সময় <b>{exam.durationMins} মিনিট</b> · মোট নম্বর <b>{totalMarks(exam)}</b>
         </p>
         {exam.desc && <p className="al-sub">{exam.desc}</p>}
-        {dupe && <div className="lg-err"><span>আপনি ইতিমধ্যে এই পরীক্ষা দিয়েছেন — আবার দিলে নতুন এক attempt হিসেবে জমা হবে।</span></div>}
         {err && <div className="lg-err"><span>{err}</span></div>}
         <p className="al-sub" style={{ margin: '4px 0 10px' }}>
           আপনি পরীক্ষা দিচ্ছেন: <b>{who.name}</b>
@@ -400,8 +454,13 @@ export default function PublicExam() {
           {who.roll ? <> · রোল {who.roll}</> : null}
           {who.cls ? <> · শ্রেণি {who.cls}</> : null}
         </p>
-        <button className="btn primary" type="submit" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
-          পরীক্ষা শুরু করুন / Start Exam
+        {profile?.role === 'student' && (
+          <p className="al-sub" style={{ marginBottom: 8 }}>
+            <b>সতর্কতা:</b> পরীক্ষা একবারই দেওয়া যাবে — শুরু করার পর বের হলে (refresh/back) আর ঢোকা যাবে না।
+          </p>
+        )}
+        <button className="btn primary" type="submit" disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+          {busy ? 'শুরু হচ্ছে…' : 'পরীক্ষা শুরু করুন / Start Exam'}
         </button>
         <div className="al-foot">© {new Date().getFullYear()} SSPoint ERP</div>
       </form>

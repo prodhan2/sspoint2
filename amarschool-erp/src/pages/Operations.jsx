@@ -553,7 +553,8 @@ export function Users() {
   const { db } = useData()
   const [rows, setRows] = useState(null)          // login directory (null = loading)
   const [form, setForm] = useState(null)
-  const [filter, setFilter] = useState('all')     // all | pending | approved
+  const [filter, setFilter] = useState('all')     // all | active | inactive
+  const [roleFilter, setRoleFilter] = useState('all')   // all | student | teacher
   const [view, setView] = useState(null)          // self-registered entry being inspected
   const [busy, setBusy] = useState(false)
 
@@ -593,7 +594,7 @@ export function Users() {
       }
       await saveDirectoryEntry(patch)
       await reload()
-      toast(`${u.name || u.email} → ${u.approved ? 'ব্লকড' : 'অনুমোদিত'}`)
+      toast(`${u.name || u.email} → ${u.approved ? 'Inactive (নিষ্ক্রিয়)' : 'Active (সক্রিয়)'}`)
     } catch (e) { toast(String(e.message || e), 'error') }
     finally { setBusy(false) }
   }
@@ -638,24 +639,34 @@ export function Users() {
   }
 
   const list = rows || []
-  const approvedCount = list.filter((u) => u.approved).length
-  const pendingCount = list.filter((u) => !u.approved).length
-  const filtered = list.filter((u) => (filter === 'approved' ? !!u.approved : filter === 'pending' ? !u.approved : true))
+  const activeCount = list.filter((u) => u.approved).length
+  const inactiveCount = list.length - activeCount
+  const filtered = list.filter((u) => {
+    const okActive = filter === 'active' ? !!u.approved : filter === 'inactive' ? !u.approved : true
+    const role = String(u.role || '').toLowerCase()
+    const okRole = roleFilter === 'all' ? true : roleFilter === 'student' ? role === 'student' : role === 'teacher'
+    return okActive && okRole
+  })
   const isStudentForm = form && String(form.role).toLowerCase() === 'student'
 
   return (
     <>
       <PageHead
         title="ইউজার ও রোল / Users & Roles"
-        sub={`লগইন অ্যাকাউন্ট ও অ্যাডমিন অনুমোদন · ${approvedCount}/${list.length} অনুমোদিত${pendingCount ? ` · অনুমোদনের অপেক্ষায় ${pendingCount} জন` : ''}`}
+        sub={`লগইন অ্যাকাউন্ট · সক্রিয় ${activeCount} · নিষ্ক্রিয় ${inactiveCount}`}
         actions={<button className="btn primary" onClick={openForm}><Icon name="plus" size={15} /> নতুন ইউজার</button>}
       />
-      <div className="chips" style={{ marginBottom: 14 }}>
-        {[['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved']].map(([id, label]) => (
+      <div className="chips" style={{ marginBottom: 14, alignItems: 'center' }}>
+        {[['all', 'All'], ['active', `Active (${activeCount})`], ['inactive', `Inactive (${inactiveCount})`]].map(([id, label]) => (
           <button key={id} className={'chip' + (filter === id ? ' active' : '')} onClick={() => setFilter(id)}>
-            {label}{id === 'pending' && pendingCount ? ` (${pendingCount})` : ''}
+            {label}
           </button>
         ))}
+        <select className="sel" style={{ marginLeft: 'auto', minWidth: 150 }} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+          <option value="all">সব রোল / All roles</option>
+          <option value="student">ছাত্র / Student</option>
+          <option value="teacher">শিক্ষক / Teacher</option>
+        </select>
       </div>
       <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 2.2fr) minmax(0, 1fr)' }}>
         <Card noBody title="লগইন অ্যাকাউন্ট তালিকা">
@@ -684,10 +695,10 @@ export function Users() {
                     <td>
                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                         <input type="checkbox" checked={!!u.approved} disabled={busy} onChange={() => toggleApproval(u)} />
-                        <span style={{ fontSize: 12.4 }}>{u.approved ? 'On' : 'Off'}</span>
+                        <span style={{ fontSize: 12.4 }}>{u.approved ? 'Active' : 'Inactive'}</span>
                       </label>
                     </td>
-                    <td><Badge tone={u.approved ? 'green' : 'red'}>{u.approved ? 'Approved' : 'Pending'}</Badge></td>
+                    <td><Badge tone={u.approved ? 'green' : 'red'}>{u.approved ? 'Active' : 'Inactive'}</Badge></td>
                     <td>
                       <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
                         {u.source === 'self' && (
@@ -702,7 +713,7 @@ export function Users() {
             </table>
           </div>
           <div className="hint" style={{ padding: '10px 14px' }}>
-            লগইন Google অ্যাকাউন্ট দিয়ে হয়; <b>Login Access</b> on (অনুমোদিত) হলে তবেই ইউজার ভিতরে ঢুকতে পারবে, off হলে ব্লকড থাকবে।
+            লগইন Google অ্যাকাউন্ট দিয়ে হয়; <b>Login Access</b> Active হলে তবেই ইউজার ভিতরে ঢুকতে (ও অনলাইন পরীক্ষা দিতে) পারবে, Inactive হলে ব্লকড থাকবে।
           </div>
         </Card>
         <Card title="রোল পারমিশন" sub="Module access matrix">
@@ -773,14 +784,14 @@ export function Users() {
             <button className="btn" onClick={() => setView(null)}>Close</button>
             <button className="btn primary" disabled={busy}
               onClick={async () => { await toggleApproval(view); setView(null) }}>
-              {view.approved ? 'ব্লক করুন' : 'অনুমোদন করুন'}
+              {view.approved ? 'নিষ্ক্রিয় করুন (Inactive)' : 'সক্রিয় করুন (Active)'}
             </button>
           </>}>
           <dl className="kv" style={{ gridTemplateColumns: '150px 1fr', fontSize: 13 }}>
             <dt>Name</dt><dd>{view.name || '—'}</dd>
             <dt>Google email</dt><dd>{view.email}</dd>
             <dt>Role</dt><dd>{roleLabel[String(view.role || '').toLowerCase()] || view.role || '—'}</dd>
-            <dt>Status</dt><dd>{view.approved ? 'Approved' : 'Pending'}</dd>
+            <dt>Status</dt><dd>{view.approved ? 'Active' : 'Inactive'}</dd>
             {view.registeredAt && <><dt>Registered</dt><dd>{String(view.registeredAt).slice(0, 10)}</dd></>}
             {Object.entries(view.data || {}).map(([k, v]) => (
               <React.Fragment key={k}>

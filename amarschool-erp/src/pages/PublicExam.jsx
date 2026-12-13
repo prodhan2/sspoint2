@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import FormShell from '../components/FormShell'
-import { getOnlineExams, submitExamAttempt, getExamAttempts } from '../lib/firebase'
+import { getOnlineExams, submitExamAttempt, getExamAttempts, signInWithGoogle, finishRedirect, watchAuth, resolveUser } from '../lib/firebase'
 import { findExam, scoreAttempt, totalMarks, examWindow, shuffled, fmtClock, rankAttempts, rankOf } from '../lib/exams'
 import { usePrint } from '../lib/print'
 import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
@@ -85,7 +85,10 @@ function SolutionList({ exam, answers }) {
   )
 }
 
-/* `/x/:examId` — the public, login-free address of an online MCQ exam. */
+/* `/x/:examId` — the public address of an online MCQ exam.
+   Taking an exam now requires a Google sign-in with an admin-approved
+   SSPoint account (`directory`); the student's name/roll/class come from
+   that account, so nothing is typed at exam time. */
 export default function PublicExam() {
   const { examId } = useParams()
   const print = usePrint()
@@ -93,6 +96,10 @@ export default function PublicExam() {
   const [loading, setLoading] = useState(true)
   const [phase, setPhase] = useState('intro')     // intro | taking | submitted
   const [who, setWho] = useState({ name: '', roll: '', cls: '' })
+  const [gate, setGate] = useState('checking')    // checking | signedout | blocked | pending | ready
+  const [profile, setProfile] = useState(null)
+  const [gateErr, setGateErr] = useState('')
+  const [gBusy, setGBusy] = useState(false)
   const [answers, setAnswers] = useState({})
   const [left, setLeft] = useState(0)
   const [result, setResult] = useState(null)
@@ -113,6 +120,47 @@ export default function PublicExam() {
     return () => { live = false }
   }, [examId])
 
+  /* exam দিতে Google login বাধ্যতামূলক — SSPoint account (`directory`) থাকলে সরাসরি,
+     না থাকলে registration form-এ। নাম/রোল/শ্রেণি account থেকেই আসে, টাইপ করতে হয় না। */
+  useEffect(() => {
+    let live = true
+    let off = null
+    ;(async () => {
+      /* finish a redirect-based sign-in that started from a blocked popup */
+      try { await finishRedirect() } catch { /* ignore */ }
+      off = watchAuth(async (fbUser) => {
+        if (!live) return
+        if (!fbUser) { setProfile(null); setGate('signedout'); return }
+        const p = await resolveUser(fbUser)
+        if (!live) return
+        if (p?.blocked) {
+          setProfile(null)
+          setGate(p.reason === 'pending' ? 'pending' : 'blocked')
+          return
+        }
+        setProfile(p)
+        setWho({ name: p.name || '', roll: p.roll || '', cls: p.cls || '' })
+        try { setDupe(!!localStorage.getItem(`sspoint_exam_done_${examId}_${String(p.email || '').toLowerCase()}`)) } catch { /* ignore */ }
+        setGate('ready')
+      })
+    })()
+    return () => { live = false; if (off) off() }
+  }, [])
+
+  const doSignIn = async () => {
+    setGateErr('')
+    setGBusy(true)
+    try {
+      const r = await signInWithGoogle()
+      if (r?.redirect) return          /* page will reload; the watch above picks it up */
+      if (!r?.ok) setGateErr(r?.error || 'সাইন ইন করা যায়নি — আবার চেষ্টা করুন।')
+    } catch (e) {
+      setGateErr(String(e?.message || e))
+    } finally {
+      setGBusy(false)
+    }
+  }
+
   /* display order — shuffled once when the exam starts (scoring keys on question id) */
   const order = useMemo(() => {
     if (!exam) return []
@@ -125,7 +173,7 @@ export default function PublicExam() {
 
   const start = () => {
     setErr('')
-    if (!String(who.name).trim()) { setErr('আপনার নাম লিখুন।'); return }
+    if (!String(who.name).trim()) { setErr('অ্যাকাউন্ট থেকে নাম পাওয়া যায়নি — আবার সাইন ইন করুন।'); return }
     setPhase('taking')
     setLeft(exam.durationMins * 60)
     submittedRef.current = false
@@ -154,6 +202,7 @@ export default function PublicExam() {
       await submitExamAttempt({
         examId: exam.id,
         examTitle: exam.title,
+        email: String(profile?.email || '').trim().toLowerCase(),
         name: String(who.name).trim(),
         roll: String(who.roll).trim(),
         cls: String(who.cls).trim(),
@@ -164,7 +213,7 @@ export default function PublicExam() {
         pass: scored.pass,
         answers,
       })
-      try { localStorage.setItem(`sspoint_exam_done_${exam.id}_${String(who.name).trim().toLowerCase()}`, '1') } catch { /* ignore */ }
+      try { localStorage.setItem(`sspoint_exam_done_${exam.id}_${String(profile?.email || who.name).trim().toLowerCase()}`, '1') } catch { /* ignore */ }
       /* pull every attempt of this exam → build the public ranking */
       const attempts = await getExamAttempts(exam.id)
       const rk = rankAttempts(attempts)
@@ -231,8 +280,9 @@ export default function PublicExam() {
   if (phase === 'submitted') {
     const showResult = exam.showResultNow
     const isMe = (r) =>
-      String(r.name || '').trim().toLowerCase() === String(who.name).trim().toLowerCase()
-      && String(r.roll || '').trim() === String(who.roll).trim()
+      (profile?.email && String(r.email || '').trim().toLowerCase() === String(profile.email).trim().toLowerCase())
+      || (String(r.name || '').trim().toLowerCase() === String(who.name).trim().toLowerCase()
+          && String(r.roll || '').trim() === String(who.roll).trim())
     return shell(
       <>
         <h2 className="al-h">উত্তর জমা হয়েছে <span>/ Submitted</span></h2>
@@ -289,6 +339,51 @@ export default function PublicExam() {
   }
 
   if (phase === 'intro') {
+    /* login বাধ্যতামূলক — account যাচাই না হওয়া পর্যন্ত পরীক্ষা শুরু করা যাবে না */
+    if (gate !== 'ready') {
+      return shell(
+        <>
+          <h2 className="al-h">{exam.title} <span>/ Exam</span></h2>
+          <p className="al-sub">
+            {[exam.subject, exam.cls].filter(Boolean).join(' · ')}
+            {exam.subject || exam.cls ? ' · ' : ''}সময় <b>{exam.durationMins} মিনিট</b> · মোট নম্বর <b>{totalMarks(exam)}</b>
+          </p>
+          {exam.desc && <p className="al-sub">{exam.desc}</p>}
+
+          {gate === 'checking' && <p className="al-sub" style={{ margin: '8px 0' }}>অ্যাকাউন্ট যাচাই হচ্ছে…</p>}
+
+          {gate === 'signedout' && (
+            <>
+              <p className="al-sub" style={{ margin: '4px 0 10px' }}>
+                পরীক্ষা দিতে হলে আপনার <b>SSPoint Google account</b> দিয়ে সাইন ইন করুন। যে account ইতিমধ্যে সিস্টেমে আছে সে সরাসরি পরীক্ষা দিতে পারবে।
+              </p>
+              {gateErr && <div className="lg-err"><span>{gateErr}</span></div>}
+              <button className="btn primary" type="button" disabled={gBusy} onClick={doSignIn}
+                style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}>
+                {gBusy ? 'সাইন ইন করা হচ্ছে…' : 'Google দিয়ে সাইন ইন করুন'}
+              </button>
+            </>
+          )}
+
+          {gate === 'blocked' && (
+            <>
+              <div className="lg-err"><span>এই Google ইমেইলের কোনো SSPoint account পাওয়া যায়নি।</span></div>
+              <p className="al-sub">পরীক্ষা দিতে হলে আগে রেজিস্ট্রেশন করুন — অ্যাডমিন অনুমোদনের পর নিজের account দিয়েই পরীক্ষা দিতে পারবেন।</p>
+              <Link className="btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 4 }} to="/register">রেজিস্ট্রেশন ফরমে যান</Link>
+            </>
+          )}
+
+          {gate === 'pending' && (
+            <>
+              <div className="lg-err"><span>আপনার account এখনো অ্যাডমিন অনুমোদন পায়নি।</span></div>
+              <p className="al-sub">অনুমোদিত হলে এই Google account দিয়েই পরীক্ষা দিতে পারবেন।</p>
+            </>
+          )}
+          <div className="al-foot">© {new Date().getFullYear()} SSPoint ERP</div>
+        </>
+      )
+    }
+
     return shell(
       <form onSubmit={(e) => { e.preventDefault(); start() }}>
         <h2 className="al-h">{exam.title} <span>/ Exam</span></h2>
@@ -299,14 +394,12 @@ export default function PublicExam() {
         {exam.desc && <p className="al-sub">{exam.desc}</p>}
         {dupe && <div className="lg-err"><span>আপনি ইতিমধ্যে এই পরীক্ষা দিয়েছেন — আবার দিলে নতুন এক attempt হিসেবে জমা হবে।</span></div>}
         {err && <div className="lg-err"><span>{err}</span></div>}
-        <div className="field"><label>নাম / Name *</label>
-          <input className="inp" style={{ width: '100%' }} value={who.name}
-            onChange={(e) => setWho((w) => ({ ...w, name: e.target.value }))}
-            onBlur={() => { try { setDupe(!!localStorage.getItem(`sspoint_exam_done_${exam.id}_${String(who.name).trim().toLowerCase()}`)) } catch { /* ignore */ } }} /></div>
-        <div className="field"><label>রোল / Roll</label>
-          <input className="inp" style={{ width: '100%' }} value={who.roll} onChange={(e) => setWho((w) => ({ ...w, roll: e.target.value }))} /></div>
-        <div className="field"><label>শ্রেণি / Class</label>
-          <input className="inp" style={{ width: '100%' }} value={who.cls} onChange={(e) => setWho((w) => ({ ...w, cls: e.target.value }))} placeholder={exam.cls || ''} /></div>
+        <p className="al-sub" style={{ margin: '4px 0 10px' }}>
+          আপনি পরীক্ষা দিচ্ছেন: <b>{who.name}</b>
+          {profile?.email ? <> · <span className="hint">{profile.email}</span></> : null}
+          {who.roll ? <> · রোল {who.roll}</> : null}
+          {who.cls ? <> · শ্রেণি {who.cls}</> : null}
+        </p>
         <button className="btn primary" type="submit" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
           পরীক্ষা শুরু করুন / Start Exam
         </button>

@@ -164,16 +164,21 @@ export const resolveUser = async (fbUser) => {
     return { blocked: true, reason: 'pending', role: String(entry.role || '').toLowerCase(), email: fbUser.email || '', uid: fbUser.uid }
   }
   const meta = fbUser.providerData?.[0] || {}
+  const d = (entry.data && typeof entry.data === 'object') ? entry.data : {}
   return {
     id: fbUser.uid,
     uid: fbUser.uid,
     name: entry.name || fbUser.displayName || (fbUser.email || '').split('@')[0],
     email: fbUser.email || '',
     avatar: fbUser.photoURL || meta.photoURL || null,
-    mobile: fbUser.phoneNumber || '',
+    mobile: fbUser.phoneNumber || entry.phone || d.mobile || '',
     role: String(entry.role || 'student').toLowerCase(),
     provider: 'google',
     status: 'Active',
+    studentId: entry.studentId || '',
+    roll: entry.roll || d.roll || entry.studentId || '',
+    cls: entry.studentClass || entry.cls || d.studentClass || d.cls || '',
+    guardian: entry.guardian || d.guardian || '',
   }
 }
 

@@ -185,7 +185,7 @@ export default function OnlineExam() {
         <div className="stack">
           {!exam ? <Card><div className="empty">একটি পরীক্ষা নির্বাচন করুন</div></Card> : (
             <>
-              <Card title="পাবলিক লিংক" sub="শিক্ষার্থীদের এই লিংক দিন — লগইন লাগবে না">
+              <Card title="পাবলিক লিংক" sub="শিক্ষার্থীরা নিজের SSPoint Google account দিয়ে লগইন করে পরীক্ষা দেবে">
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input className="inp" style={{ flex: 1, minWidth: 220 }} readOnly value={linkFor(exam)} onFocus={(e) => e.target.select()} />
                   <button className="btn" onClick={() => copyLink(exam)}><Icon name="send" size={14} /> কপি</button>

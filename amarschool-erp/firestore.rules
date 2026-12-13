@@ -82,7 +82,11 @@ service cloud.firestore {
         && request.resource.data.mobile.size() >= 6
         && request.resource.data.mobile.size() <= 20;
 
-      allow create: if request.resource.data.__k == 'examSubmissions'
+      // exam submissions now require a signed-in, admin-approved member —
+      // taking an exam needs a Google login with an SSPoint `directory` account.
+      allow create: if request.auth != null
+        && (isAdmin() || isApprovedMember())
+        && request.resource.data.__k == 'examSubmissions'
         && request.resource.data.examId is string
         && request.resource.data.examId.size() > 0
         && request.resource.data.name is string

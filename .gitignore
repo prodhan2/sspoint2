@@ -1,0 +1,21 @@
+# dependencies & build output
+node_modules
+dist
+
+# local firebase CLI credentials / tooling (never commit)
+.config/
+.firebase/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+
+# debug & scratch artifacts kept on disk but out of the repo
+/*.png
+/uploads/
+
+# scratch debug scripts / build copies inside the app (not part of the source)
+/amarschool-erp/*.mjs
+/amarschool-erp/deploy/
+/amarschool-erp/tools/

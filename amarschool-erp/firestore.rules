@@ -1,0 +1,61 @@
+rules_version = '2';
+// SSPoint ERP — Only approved admins may read/write school data.
+// Login is Google-only; an account gets in only when `admins/{uid}.admin === true`.
+// A brand-new account may create its own admin doc ONLY if its Google email is
+// on the allow-list below (no open "first user wins" bootstrap).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.admin == true;
+    }
+
+    // keep this list byte-for-byte identical to ALLOWED_ADMIN_EMAILS in src/lib/firebase.js
+    function isAllowlisted() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+             'ru.cse29@gmail.com',
+             'radha@cmsc.edu.bd',
+             'principal@cmsc.edu.bd'
+           ];
+    }
+
+    // a student/teacher whose directory entry is switched ON by an admin
+    function isApprovedMember() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/directory/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/directory/$(request.auth.token.email.lower())).data.approved == true;
+    }
+
+    // login accounts created by an admin — doc id is the lowercased Google email.
+    // a signed-in user may read only their own entry; only an admin may write.
+    match /directory/{email} {
+      allow read: if isAdmin()
+                  || (request.auth != null && request.auth.token.email.lower() == email);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if request.auth != null;
+      // a signed-in account may claim admin for itself only if allow-listed;
+      // an existing admin may grant admin to anyone.
+      allow create: if (request.auth != null && request.auth.uid == uid && isAllowlisted())
+                    || isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    match /schools/{school}/{document=**} {
+      // approved students/teachers may read school data; only admins may write
+      allow read: if isAdmin() || isApprovedMember();
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

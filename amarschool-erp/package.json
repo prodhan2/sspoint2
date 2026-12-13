@@ -1,0 +1,29 @@
+{
+  "name": "sspoint-erp",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "SSPoint ERP — school & college management (React + Vite + Firebase Auth + Firestore)",
+  "dependencies": {
+    "firebase": "^13.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "firebase-tools": "^15.39.0",
+    "playwright": "1.58",
+    "terser": "^5.51.4",
+    "vite": "^8.4.1"
+  },
+  "private": true,
+  "type": "module"
+}

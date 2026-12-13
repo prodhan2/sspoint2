@@ -1,0 +1,4 @@
+{
+  "projects": { "default": "students-study-point" },
+  "targets": { "students-study-point": { "hosting": { "sspoint1": ["sspoint1"] } } }
+}

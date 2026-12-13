@@ -4,7 +4,7 @@ import Icon from '../components/icons'
 import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
 import { getOnlineExams, saveOnlineExams } from '../lib/firebase'
-import { makeExam, newQuestion, totalMarks } from '../lib/exams'
+import { makeExam, newQuestion, totalMarks, parseQuestionsJson } from '../lib/exams'
 import { slugify, uniqueKey } from '../lib/forms'
 import { usePrint } from '../lib/print'
 import { PrintDoc, PrintTable } from '../components/PrintDoc'
@@ -32,6 +32,13 @@ const TABS = [
   { id: 'result', label: 'ফলাফল ও মেধা / Results' },
 ]
 
+/* sample JSON shown inside the import dialog — "correct" may be an index,
+   a letter (A/B/C), or the option's own text */
+const JSON_SAMPLE = `[
+  { "text": "বাংলাদেশের রাজধানী কোথায়?", "options": ["ঢাকা", "খুলনা", "রাজশাহী", "চট্টগ্রাম"], "correct": 0, "marks": 1 },
+  { "text": "২ + ২ = ?", "options": ["৩", "৪", "৫"], "answer": "B", "marks": 2 }
+]`
+
 export default function OnlineExam() {
   const { toast } = useApp()
   const { db } = useData()
@@ -42,6 +49,9 @@ export default function OnlineExam() {
   const [selIdx, setSelIdx] = useState(0)
   const [tab, setTab] = useState('build')
   const [preview, setPreview] = useState(null)
+  const [jsonOpen, setJsonOpen] = useState(false)
+  const [jsonText, setJsonText] = useState('')
+  const [jsonErr, setJsonErr] = useState('')
 
   useEffect(() => {
     let live = true
@@ -75,6 +85,16 @@ export default function OnlineExam() {
     const opts = questions[i].options.filter((_, k) => k !== oi)
     const correct = questions[i].correct >= opts.length ? 0 : questions[i].correct
     updateQ(i, { options: opts.length ? opts : [''], correct })
+  }
+
+  /* paste-and-load: replace the question list with the parsed JSON */
+  const openJson = () => { setJsonText(''); setJsonErr(''); setJsonOpen(true) }
+  const loadJson = () => {
+    const res = parseQuestionsJson(jsonText)
+    if (!res.ok) { setJsonErr(res.error); return }
+    setQuestions(res.questions)
+    setJsonOpen(false); setJsonText(''); setJsonErr('')
+    toast(`${res.questions.length} টি প্রশ্ন লোড হয়েছে — Save চাপুন`)
   }
 
   const newExam = () => {
@@ -213,8 +233,13 @@ export default function OnlineExam() {
                     <div className="hint" style={{ marginTop: 8 }}>মোট নম্বর: <b>{totalMarks(exam)}</b> · প্রশ্ন: <b>{questions.length}</b></div>
                   </Card>
 
-                  <Card title="প্রশ্ন ও উত্তর" sub="সঠিক অপশনের পাশে রেডিও নির্বাচন করুন"
-                    action={<button className="btn" onClick={addQ}><Icon name="plus" size={14} /> প্রশ্ন যোগ</button>}>
+                  <Card title="প্রশ্ন ও উত্তর" sub="সঠিক অপশনের পাশে রেডিও নির্বাচন করুন, অথবা JSON পেস্ট করে অটো লোড করুন"
+                    action={
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button className="btn" onClick={openJson}><Icon name="doc" size={14} /> JSON লোড</button>
+                        <button className="btn" onClick={addQ}><Icon name="plus" size={14} /> প্রশ্ন যোগ</button>
+                      </div>
+                    }>
                     <div style={{ display: 'grid', gap: 14 }}>
                       {questions.map((q, i) => (
                         <div key={q.id} className="pd-block" style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 12 }}>
@@ -332,6 +357,25 @@ export default function OnlineExam() {
               })}
             </tbody>
           </table>
+        </Modal>
+      )}
+      {jsonOpen && (
+        <Modal title="JSON থেকে প্রশ্ন লোড" onClose={() => setJsonOpen(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setJsonText(JSON_SAMPLE)}><Icon name="doc" size={14} /> নমুনা বসান</button>
+              <button className="btn primary" onClick={loadJson}><Icon name="check" size={14} /> লোড করুন</button>
+            </>
+          }>
+          <div className="hint" style={{ marginBottom: 8 }}>
+            নিচের বক্সে JSON পেস্ট করুন — প্রতিটি প্রশ্নে <b>text</b> ও অন্তত ২টি <b>options</b> থাকবে।
+            সঠিক উত্তর <b>correct</b> (index) / <b>answer</b> (অক্ষর যেমন "B", বা অপশনের লেখা) দিয়ে দিন। বর্তমান প্রশ্নগুলো নতুন লিস্ট দিয়ে বদলে যাবে।
+          </div>
+          <textarea className="inp" rows={12} spellCheck={false}
+            style={{ width: '100%', resize: 'vertical', fontFamily: 'monospace', fontSize: 12.5 }}
+            value={jsonText} onChange={(e) => { setJsonText(e.target.value); if (jsonErr) setJsonErr('') }}
+            placeholder={JSON_SAMPLE} />
+          {jsonErr && <div className="hint" style={{ color: 'var(--red)', marginTop: 8 }}>{jsonErr}</div>}
         </Modal>
       )}
     </>

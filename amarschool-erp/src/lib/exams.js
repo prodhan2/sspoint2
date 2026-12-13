@@ -133,3 +133,73 @@ export const fmtClock = (secs) => {
   const m = Math.floor(s / 60)
   return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
+
+/* ─────────────────────────────────────────────────────────────
+   JSON import — the admin pastes a JSON blob and the questions
+   load straight into the builder. Accepts several shapes:
+
+     [ { "text": "…", "options": ["a","b"], "correct": 0, "marks": 1 } ]
+     { "questions": [ … ] }
+     { "list": [ … ] }
+
+   Field aliases (per question):
+     text    ← text | question | q | title | prompt
+     options ← options | choices | opts | option   (array, or { A:…, B:… })
+     correct ← correct | answer | ans | correctAnswer | correctIndex | key
+               (index number, "B" letter, or the option's own text)
+     marks   ← marks | mark | point | points | score | weight
+   ───────────────────────────────────────────────────────────── */
+const pick = (obj, keys) => {
+  for (const k of keys) if (obj && obj[k] != null && obj[k] !== '') return obj[k]
+  return undefined
+}
+const letterToIndex = (s) => {
+  const m = String(s).trim().toUpperCase().match(/^([A-Z])$/)
+  return m ? m[1].charCodeAt(0) - 65 : null
+}
+
+const parseJsonQuestion = (raw) => {
+  if (!raw || typeof raw !== 'object') return null
+  const text = toStr(pick(raw, ['text', 'question', 'q', 'title', 'prompt'])).trim()
+  let options = pick(raw, ['options', 'choices', 'opts', 'option'])
+  if (options && !Array.isArray(options) && typeof options === 'object') {
+    options = Object.keys(options).sort().map((k) => options[k])
+  }
+  options = Array.isArray(options) ? options.map(toStr) : []
+  if (!text || options.length < 2) return null
+
+  const rawCorrect = pick(raw, ['correct', 'answer', 'ans', 'correctAnswer', 'correctIndex', 'key'])
+  let correct = 0
+  if (typeof rawCorrect === 'number') {
+    correct = Math.round(rawCorrect)
+  } else if (typeof rawCorrect === 'string') {
+    const li = letterToIndex(rawCorrect)
+    if (li != null) correct = li
+    else if (/^\d+$/.test(rawCorrect.trim())) correct = Number(rawCorrect.trim())
+    else {
+      const idx = options.findIndex((o) => o.trim() === rawCorrect.trim())
+      if (idx >= 0) correct = idx
+    }
+  }
+  if (correct < 0 || correct >= options.length) correct = 0
+  const marks = Math.max(0, toInt(pick(raw, ['marks', 'mark', 'point', 'points', 'score', 'weight']), 1))
+  return { id: newQuestion().id, text, options, correct, marks }
+}
+
+/* Parse a pasted JSON blob → { ok, questions, error }. */
+export const parseQuestionsJson = (text) => {
+  const src = toStr(text).trim()
+  if (!src) return { ok: false, error: 'JSON খালি — কিছু পেস্ট করুন', questions: [] }
+  let data
+  try { data = JSON.parse(src) }
+  catch { return { ok: false, error: 'JSON ভুল ফরম্যাটে আছে — কমা/ব্র্যাকেট চেক করুন', questions: [] } }
+  let arr = data
+  if (!Array.isArray(arr)) {
+    if (arr && Array.isArray(arr.questions)) arr = arr.questions
+    else if (arr && Array.isArray(arr.list)) arr = arr.list
+    else arr = [arr]
+  }
+  const questions = arr.map(parseJsonQuestion).filter(Boolean)
+  if (!questions.length) return { ok: false, error: 'একটি প্রশ্নও পাওয়া যায়নি — প্রতিটি আইটেমে "text" ও অন্তত ২টি "options" থাকতে হবে', questions: [] }
+  return { ok: true, questions }
+}

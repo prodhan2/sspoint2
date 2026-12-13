@@ -289,6 +289,26 @@ export const submitExamAttempt = async (payload) => {
   return id
 }
 
+/* public leaderboard read — all attempts of one exam. The rule in
+   firestore.rules lets anyone READ a `__k == 'examSubmissions'` row,
+   so a signed-out student can see the ranking right after submitting.
+   The two equality filters below keep the query inside that rule. */
+export const getExamAttempts = async (examId) => {
+  if (!examId) return []
+  try {
+    const q = query(
+      collection(db, 'schools', SCHOOL_ID, 'data'),
+      where('__k', '==', 'examSubmissions'),
+      where('examId', '==', examId),
+    )
+    const snap = await getDocs(q)
+    return snap.docs.map((d) => d.data())
+  } catch (e) {
+    console.warn('[sspoint] getExamAttempts failed', e)
+    return []
+  }
+}
+
 /* public self-registration → `directory/{email}` with approved:false.
    Firebase rules allow this create-only; only an admin may approve. */
 export const submitRegistration = async ({ role, name, email, data }) => {

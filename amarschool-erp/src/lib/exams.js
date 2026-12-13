@@ -10,7 +10,7 @@
    Exam     = { id, title, subject, cls, desc, durationMins, passMarks,
                 startAt, endAt, shuffle, showResultNow, enabled, accepting,
                 createdAt, questions: [Question] }
-   Question = { id, text, options: [string], correct: <index>, marks }
+   Question = { id, text, options: [string], correct: <index>, marks, explain }
    ───────────────────────────────────────────────────────────── */
 
 export const newQuestion = (patch = {}) => ({
@@ -19,6 +19,7 @@ export const newQuestion = (patch = {}) => ({
   options: ['', ''],
   correct: 0,
   marks: 1,
+  explain: '',
   ...patch,
 })
 
@@ -56,6 +57,7 @@ const normalizeQuestion = (q) => {
     options: options.length ? options : ['', ''],
     correct: correct >= 0 && correct < options.length ? correct : 0,
     marks: Math.max(0, toInt(q?.marks, 1)),
+    explain: toStr(q?.explain),
   }
 }
 
@@ -148,6 +150,7 @@ export const fmtClock = (secs) => {
      correct ← correct | answer | ans | correctAnswer | correctIndex | key
                (index number, "B" letter, or the option's own text)
      marks   ← marks | mark | point | points | score | weight
+     explain ← explain | explanation | reason | note | solution
    ───────────────────────────────────────────────────────────── */
 const pick = (obj, keys) => {
   for (const k of keys) if (obj && obj[k] != null && obj[k] !== '') return obj[k]
@@ -183,7 +186,8 @@ const parseJsonQuestion = (raw) => {
   }
   if (correct < 0 || correct >= options.length) correct = 0
   const marks = Math.max(0, toInt(pick(raw, ['marks', 'mark', 'point', 'points', 'score', 'weight']), 1))
-  return { id: newQuestion().id, text, options, correct, marks }
+  const explain = toStr(pick(raw, ['explain', 'explanation', 'reason', 'note', 'solution'])).trim()
+  return { id: newQuestion().id, text, options, correct, marks, explain }
 }
 
 /* Parse a pasted JSON blob → { ok, questions, error }. */
@@ -202,4 +206,34 @@ export const parseQuestionsJson = (text) => {
   const questions = arr.map(parseJsonQuestion).filter(Boolean)
   if (!questions.length) return { ok: false, error: 'একটি প্রশ্নও পাওয়া যায়নি — প্রতিটি আইটেমে "text" ও অন্তত ২টি "options" থাকতে হবে', questions: [] }
   return { ok: true, questions }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Ranking — best attempt per (name|roll), highest score first,
+   with competition ranking (ties share a rank). Used by both the
+   admin results tab and the public post-exam "ranking" view.
+   ───────────────────────────────────────────────────────────── */
+const attemptKey = (a) => `${String(a?.name || '').trim().toLowerCase()}|${String(a?.roll || '').trim()}`
+
+export const rankAttempts = (attempts = []) => {
+  const best = new Map()
+  for (const a of attempts) {
+    const key = attemptKey(a)
+    const prev = best.get(key)
+    if (!prev || (Number(a.score) || 0) > (Number(prev.score) || 0)) best.set(key, a)
+  }
+  const list = [...best.values()].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(b.pct) || 0) - (Number(a.pct) || 0))
+  let rank = 0
+  let prevScore = null
+  return list.map((a, i) => {
+    const score = Number(a.score) || 0
+    if (prevScore === null || score !== prevScore) { rank = i + 1; prevScore = score }
+    return { ...a, rank }
+  })
+}
+
+/* the rank of one student within an already-ranked list (matched by name+roll) */
+export const rankOf = (ranked = [], who = {}) => {
+  const hit = ranked.find((r) => attemptKey(r) === attemptKey(who))
+  return hit ? hit.rank : null
 }

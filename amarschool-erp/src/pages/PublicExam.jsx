@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import FormShell from '../components/FormShell'
-import { getOnlineExams, submitExamAttempt } from '../lib/firebase'
-import { findExam, scoreAttempt, totalMarks, examWindow, shuffled, fmtClock } from '../lib/exams'
+import { getOnlineExams, submitExamAttempt, getExamAttempts } from '../lib/firebase'
+import { findExam, scoreAttempt, totalMarks, examWindow, shuffled, fmtClock, rankAttempts, rankOf } from '../lib/exams'
 import { usePrint } from '../lib/print'
 import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
 
 /* printed result / answer-sheet for one attempt */
-function ResultDoc({ exam, who, result, answers }) {
+function ResultDoc({ exam, who, result, answers, rank }) {
   return (
     <PrintDoc db={{ settings: {} }} title={`${exam.title} — ফলাফল / Result`}
       meta={[exam.subject, exam.cls].filter(Boolean).join(' · ')}>
@@ -18,23 +18,70 @@ function ResultDoc({ exam, who, result, answers }) {
         ['প্রাপ্ত নম্বর / Score', `${result.score} / ${result.total}`],
         ['শতকরা / Percentage', `${result.pct}%`],
         ['সঠিক উত্তর / Correct', `${result.correct} টি`],
+        ...(rank ? [['মেধাস্থান / Rank', String(rank)]] : []),
         ['ফলাফল / Result', result.pass ? 'উত্তীর্ণ / Pass' : 'অনুত্তীর্ণ / Fail'],
       ]} />
       <div className="pd-mt">
         <PrintTable
-          align={['left', 'left', 'left']}
-          head={['প্রশ্ন / Question', 'আপনার উত্তর / Your answer', 'সঠিক / Correct']}
+          align={['left', 'left', 'left', 'left']}
+          head={['প্রশ্ন / Question', 'আপনার উত্তর / Your answer', 'সঠিক / Correct', 'ব্যাখ্যা / Explanation']}
           rows={(exam.questions || []).map((q, i) => {
             const picked = answers[q.id]
             return [
               `${i + 1}. ${q.text || '—'}`,
               picked === undefined ? '—' : (q.options[picked] ?? '—'),
               Number(picked) === Number(q.correct) ? '✔' : '✘',
+              q.explain || '—',
             ]
           })}
         />
       </div>
     </PrintDoc>
+  )
+}
+
+/* post-exam answer key — every option, the correct one, the student's pick,
+   and the admin-written explanation */
+function SolutionList({ exam, answers }) {
+  return (
+    <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+      {(exam.questions || []).map((q, i) => {
+        const picked = answers[q.id]
+        const ok = Number(picked) === Number(q.correct)
+        return (
+          <div key={q.id} style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 10 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 6 }}>
+              <div style={{ fontWeight: 600, flex: 1 }}>
+                {i + 1}. {q.text || '—'} <span className="hint">({q.marks} নম্বর)</span>
+              </div>
+              <span className={`badge ${ok ? 'green' : 'red'}`}>{ok ? 'সঠিক' : 'ভুল'}</span>
+            </div>
+            <div style={{ display: 'grid', gap: 4 }}>
+              {(q.options || []).map((o, oi) => {
+                const isCorrect = oi === Number(q.correct)
+                const isPicked = Number(picked) === oi
+                return (
+                  <div key={oi} style={{
+                    padding: '5px 9px', borderRadius: 7, fontSize: 13,
+                    border: `1px solid ${isCorrect ? '#16a34a' : isPicked ? '#dc2626' : 'var(--line)'}`,
+                    background: isCorrect ? 'rgba(22,163,74,0.08)' : isPicked ? 'rgba(220,38,38,0.07)' : 'transparent',
+                  }}>
+                    {o || `অপশন ${oi + 1}`}
+                    {isCorrect && <b style={{ color: '#15803d' }}> — সঠিক উত্তর</b>}
+                    {isPicked && !isCorrect && <span style={{ color: '#b91c1c' }}> — আপনার উত্তর</span>}
+                  </div>
+                )
+              })}
+            </div>
+            {q.explain && (
+              <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--muted)', background: 'rgba(0,0,0,0.03)', padding: '6px 9px', borderRadius: 7 }}>
+                <b>ব্যাখ্যা:</b> {q.explain}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -52,6 +99,8 @@ export default function PublicExam() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [dupe, setDupe] = useState(false)
+  const [ranked, setRanked] = useState([])
+  const [myRank, setMyRank] = useState(null)
   const timerRef = useRef(null)
   const submittedRef = useRef(false)
 
@@ -116,6 +165,11 @@ export default function PublicExam() {
         answers,
       })
       try { localStorage.setItem(`sspoint_exam_done_${exam.id}_${String(who.name).trim().toLowerCase()}`, '1') } catch { /* ignore */ }
+      /* pull every attempt of this exam → build the public ranking */
+      const attempts = await getExamAttempts(exam.id)
+      const rk = rankAttempts(attempts)
+      setRanked(rk)
+      setMyRank(rankOf(rk, { name: who.name, roll: who.roll }))
     } catch (e) {
       console.warn('[sspoint] exam submit failed', e)
       setErr('উত্তর সংরক্ষণে সমস্যা হয়েছে — তবে নিচে আপনার ফল দেখানো হয়েছে।')
@@ -176,6 +230,9 @@ export default function PublicExam() {
 
   if (phase === 'submitted') {
     const showResult = exam.showResultNow
+    const isMe = (r) =>
+      String(r.name || '').trim().toLowerCase() === String(who.name).trim().toLowerCase()
+      && String(r.roll || '').trim() === String(who.roll).trim()
     return shell(
       <>
         <h2 className="al-h">উত্তর জমা হয়েছে <span>/ Submitted</span></h2>
@@ -188,11 +245,40 @@ export default function PublicExam() {
               <div><div className="hint">শতকরা</div><h3 style={{ fontSize: 22 }}>{result.pct}%</h3></div>
               <div><div className="hint">সঠিক উত্তর</div><h3 style={{ fontSize: 18 }}>{result.correct} টি</h3></div>
               <div><div className="hint">ফলাফল</div><h3 style={{ fontSize: 18, color: result.pass ? '#16a34a' : '#dc2626' }}>{result.pass ? 'উত্তীর্ণ / Pass' : 'অনুত্তীর্ণ / Fail'}</h3></div>
+              <div><div className="hint">মেধাস্থান / Rank</div><h3 style={{ fontSize: 18 }}>{myRank ? `${myRank} / ${ranked.length}` : '—'}</h3></div>
+              <div><div className="hint">মোট পরীক্ষার্থী</div><h3 style={{ fontSize: 18 }}>{ranked.length || '—'}</h3></div>
             </div>
             <button className="btn primary" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
-              onClick={() => print(<ResultDoc exam={exam} who={who} result={result} answers={answers} />, 'Result')}>
-              ফলাফল প্রিন্ট / PDF
+              onClick={() => print(<ResultDoc exam={exam} who={who} result={result} answers={answers} rank={myRank} />, 'Result')}>
+              ফলাফল ও সমাধান প্রিন্ট / PDF
             </button>
+
+            {ranked.length > 1 && (
+              <div style={{ marginTop: 16 }}>
+                <h4 style={{ fontSize: 13, marginBottom: 8 }}>মেধা তালিকা / Ranking</h4>
+                <div className="table-wrap">
+                  <table className="tbl">
+                    <thead><tr><th>মেধাস্থান</th><th>নাম</th><th>রোল</th><th>নম্বর</th><th>%</th></tr></thead>
+                    <tbody>
+                      {ranked.map((r, i) => (
+                        <tr key={i} style={isMe(r) ? { background: 'rgba(42,82,152,0.10)' } : undefined}>
+                          <td><b>{r.rank}</b></td>
+                          <td>{r.name}{isMe(r) && <span className="hint"> (আপনি)</span>}</td>
+                          <td>{r.roll || '—'}</td>
+                          <td>{r.score} / {r.total}</td>
+                          <td>{r.pct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div style={{ marginTop: 16 }}>
+              <h4 style={{ fontSize: 13, marginBottom: 2 }}>সমাধান / Solution & ব্যাখ্যা</h4>
+              <SolutionList exam={exam} answers={answers} />
+            </div>
           </>
         ) : (
           <p className="al-sub">আপনার উত্তর সফলভাবে জমা হয়েছে। ফলাফল পরবর্তীতে প্রকাশ করা হবে।</p>

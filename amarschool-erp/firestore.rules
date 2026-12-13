@@ -66,8 +66,13 @@ service cloud.firestore {
     // online admission form — a signed-out visitor may CREATE one admission row
     // (only docs in the `admissions` slice). read/update/delete stay admin-only.
     // online MCQ exam attempts likewise: a signed-out student may CREATE one
-    // `examSubmissions` row; read/update/delete stay admin-only.
+    // `examSubmissions` row, and anyone may READ it (public ranking).
     match /schools/{school}/data/{docId} {
+      // public leaderboard: anyone may READ an exam-attempt row (never an
+      // admission row) so a signed-out student can see the ranking right
+      // after submitting. Queries must filter on __k to satisfy this rule.
+      allow read: if resource.data.__k == 'examSubmissions';
+
       allow create: if request.resource.data.__k == 'admissions'
         && request.resource.data.id is string
         && request.resource.data.name is string

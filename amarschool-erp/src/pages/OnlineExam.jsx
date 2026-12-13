@@ -33,10 +33,10 @@ const TABS = [
 ]
 
 /* sample JSON shown inside the import dialog — "correct" may be an index,
-   a letter (A/B/C), or the option's own text */
+   a letter (A/B/C), or the option's own text; "explain" is optional */
 const JSON_SAMPLE = `[
-  { "text": "বাংলাদেশের রাজধানী কোথায়?", "options": ["ঢাকা", "খুলনা", "রাজশাহী", "চট্টগ্রাম"], "correct": 0, "marks": 1 },
-  { "text": "২ + ২ = ?", "options": ["৩", "৪", "৫"], "answer": "B", "marks": 2 }
+  { "text": "বাংলাদেশের রাজধানী কোথায়?", "options": ["ঢাকা", "খুলনা", "রাজশাহী", "চট্টগ্রাম"], "correct": 0, "marks": 1, "explain": "বাংলাদেশের রাজধানী ঢাকা।" },
+  { "text": "২ + ২ = ?", "options": ["৩", "৪", "৫"], "answer": "B", "marks": 2, "explain": "২ যোগ ২ সমান ৪।" }
 ]`
 
 export default function OnlineExam() {
@@ -269,6 +269,10 @@ export default function OnlineExam() {
                             <div className="field" style={{ margin: 0 }}><label>নম্বর / Marks</label>
                               <input className="inp" type="number" min={0} style={{ width: 90 }} value={q.marks} onChange={(e) => updateQ(i, { marks: e.target.value })} /></div>
                           </div>
+                          <div className="field" style={{ marginTop: 8 }}><label>ব্যাখ্যা / Explanation (ঐচ্ছিক)</label>
+                            <textarea className="inp" rows={2} style={{ width: '100%', resize: 'vertical' }}
+                              value={q.explain || ''} onChange={(e) => updateQ(i, { explain: e.target.value })}
+                              placeholder="সঠিক উত্তরের ব্যাখ্যা — পরীক্ষা শেষে শিক্ষার্থীর solution-এ দেখাবে" /></div>
                         </div>
                       ))}
                       {!questions.length && <div className="empty">কোনো প্রশ্ন নেই — “প্রশ্ন যোগ” চাপুন</div>}
@@ -369,7 +373,7 @@ export default function OnlineExam() {
           }>
           <div className="hint" style={{ marginBottom: 8 }}>
             নিচের বক্সে JSON পেস্ট করুন — প্রতিটি প্রশ্নে <b>text</b> ও অন্তত ২টি <b>options</b> থাকবে।
-            সঠিক উত্তর <b>correct</b> (index) / <b>answer</b> (অক্ষর যেমন "B", বা অপশনের লেখা) দিয়ে দিন। বর্তমান প্রশ্নগুলো নতুন লিস্ট দিয়ে বদলে যাবে।
+            সঠিক উত্তর <b>correct</b> (index) / <b>answer</b> (অক্ষর যেমন "B", বা অপশনের লেখা) দিয়ে দিন, এবং চাইলে <b>explain</b> (ব্যাখ্যা) যোগ করুন। বর্তমান প্রশ্নগুলো নতুন লিস্ট দিয়ে বদলে যাবে।
           </div>
           <textarea className="inp" rows={12} spellCheck={false}
             style={{ width: '100%', resize: 'vertical', fontFamily: 'monospace', fontSize: 12.5 }}

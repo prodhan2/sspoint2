@@ -63,6 +63,7 @@ export const nav = [
           { label: 'Exam Schedule', path: '/exam' },
           { label: 'Result / Marksheet', path: '/exam/results' },
           { label: 'Marks Entry', path: '/exam/marks', roles: ['admin', 'teacher'] },
+          { label: 'Online Exam', path: '/online-exam', roles: ['admin', 'teacher'] },
           { label: 'Publish Result', path: '/exam/publish', roles: ['admin'] },
         ],
       },

@@ -3,10 +3,28 @@ import { PageHead, Card, Badge, Avatar, Progress, Modal } from '../components/ui
 import Icon from '../components/icons'
 import { useApp } from '../context/AppContext'
 import { useData, gradeOf, gpOf } from '../context/DataContext'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
+
+/* printed class merit list — total Σobtained, GPA = average gp, ranked by total */
+function ExamMeritDoc({ db, cls, rows }) {
+  return (
+    <PrintDoc db={db} title="মেধা তালিকা / Merit List" meta={`${cls || '—'} · ${db.settings.examName || (db.settings.session ? `Session ${db.settings.session}` : '')}`}>
+      <PrintTable
+        align={['left', 'left', 'left', 'left', 'right', 'right', 'left']}
+        head={['মেধাস্থান / Rank', 'নাম / Name', 'রোল / Roll', 'শ্রেণি / Class', 'মোট / Total', 'GPA', 'গ্রেড']}
+        rows={rows.map((r) => [r.rank, r.name, r.roll != null ? String(r.roll).padStart(2, '0') : '—', cls || '—', r.total, r.gpa.toFixed(2), r.grade])}
+      />
+      <div className="pd-note">মোট শিক্ষার্থী: {rows.length} জন</div>
+      <div className="pd-sign"><span>শ্রেণি শিক্ষক</span><span>প্রধান শিক্ষক</span></div>
+    </PrintDoc>
+  )
+}
 
 export function ExamSchedule() {
   const { toast } = useApp()
   const { db, addExam, deleteExam, patch, sendSms } = useData()
+  const print = usePrint()
   const rows = db.exams
   const [form, setForm] = useState(null)
   const save = () => {
@@ -22,7 +40,12 @@ export function ExamSchedule() {
         sub={`Session ${db.settings.session || '—'} · পরীক্ষার সময়সূচি`}
         actions={
           <>
-            <button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print Routine</button>
+            <button className="btn" onClick={() => print(
+              <PrintDoc db={db} title="পরীক্ষার সময়সূচি / Exam Routine" meta={db.settings.session ? `Session ${db.settings.session}` : ''}>
+                <PrintTable head={['Date', 'Day', 'Subject', 'Class', 'Time', 'Venue']} rows={rows.map((r) => [r.date, r.day, r.subject, r.cls, r.time, r.venue])} />
+              </PrintDoc>,
+              'Exam Routine'
+            )}><Icon name="print" size={15} /> Print Routine</button>
             <button className="btn primary" onClick={() => setForm({ date: '', subject: '', cls: db.classes[0]?.name || '', time: '', venue: '' })}><Icon name="plus" size={15} /> Create Exam</button>
           </>
         }
@@ -103,6 +126,7 @@ export function Results() {
   const school = db.settings
   const examName = school.examName || (school.session ? `Session ${school.session}` : '—')
   const students = db.students
+  const print = usePrint()
   /* a student/guardian may only pick themselves; staff can pick anyone */
   const scoped = ['student', 'parent'].includes(String(authUser?.role || '').toLowerCase())
   const pickable = scoped && myStudent ? [myStudent] : students
@@ -118,6 +142,25 @@ export function Results() {
     ? (examResults.rows.reduce((a, r) => a + r.gp, 0) / examResults.rows.length).toFixed(2)
     : '—'
   const overallGrade = examResults.rows.length ? gradeOf(total / examResults.rows.length, 100) : '—'
+  /* class-wide merit — group db.results by student (RES-<id> key), rank by total marks */
+  const merit = (() => {
+    const byKey = new Map()
+    for (const r of db.results.filter((x) => x.cls === cls)) {
+      const key = (r.id && String(r.id).startsWith('RES-')) ? String(r.id).slice(4) : (r.student || '')
+      if (!key) continue
+      const cur = byKey.get(key) || { key, name: r.student || '', total: 0, gp: 0, n: 0 }
+      cur.total += Number(r.obtained) || 0
+      cur.gp += Number(r.gp) || 0
+      cur.n += 1
+      if (r.student) cur.name = r.student
+      byKey.set(key, cur)
+    }
+    return [...byKey.values()].map((e) => {
+      const rec = students.find((s) => s.id === e.key)
+      const avg = e.n ? e.total / e.n : 0
+      return { ...e, name: rec?.name || e.name, roll: rec?.roll, gpa: e.n ? e.gp / e.n : 0, grade: gradeOf(avg, 100) }
+    }).sort((a, b) => b.total - a.total).map((e, i) => ({ ...e, rank: i + 1 }))
+  })()
 
   return (
     <>
@@ -131,8 +174,26 @@ export function Results() {
             </select>
             <button className="btn" onClick={() => {
               if (!examResults.rows.length) { toast('এই শিক্ষার্থীর কোনো ফলাফল নেই', 'error'); return }
-              window.print()
-              toast('প্রিন্ট ডায়ালগ খুলেছে — PDF হিসেবেও সেভ করা যাবে')
+              print(
+                <PrintDoc db={db} title="মার্কশিট / Academic Transcript" meta={examName}>
+                  <PrintKV pairs={[
+                    ['শিক্ষার্থী / Student', student],
+                    ['শ্রেণি / Class', `${studentRec?.cls || cls || '—'}${studentRec?.sec ? ` (${studentRec.sec})` : ''}`],
+                    ['রোল / Roll', studentRec?.roll != null ? String(studentRec.roll).padStart(2, '0') : '—'],
+                    ['সেশন / Session', db.settings.session || '—'],
+                  ]} />
+                  <div className="pd-mt">
+                    <PrintTable
+                      head={['Subject', 'Full Marks', 'Obtained', 'Grade', 'GP']}
+                      rows={examResults.rows.map((r) => [r.subject, r.full, r.obtained, r.grade, r.gp != null ? Number(r.gp).toFixed(2) : '—'])}
+                      align={['left', 'right', 'right', 'center', 'right']}
+                    />
+                  </div>
+                  <p className="pd-mt"><b>মোট / Total: {total}</b> · GPA: {gpa} · Grade: {overallGrade}</p>
+                  <div className="pd-sign"><span>শ্রেণি শিক্ষক</span><span>প্রধান শিক্ষক</span></div>
+                </PrintDoc>,
+                'Marksheet'
+              )
             }}><Icon name="print" size={15} /> Print Marksheet</button>
             <button className="btn primary" onClick={() => {
               const rows = db.results || []
@@ -208,7 +269,8 @@ export function Results() {
         </Card>
 
         <div className="stack">
-          <Card title="মেধাক্রম / Merit Position" sub={`${cls || '—'} — ${examName}`}>
+          <Card title="মেধাক্রম / Merit Position" sub={`${cls || '—'} — ${examName}`}
+            action={<button className="btn sm" disabled={!merit.length} onClick={() => print(<ExamMeritDoc db={db} cls={cls} rows={merit} />, 'Merit List')}><Icon name="print" size={13} /> Merit List PDF</button>}>
             {(() => {
               const classRows = db.results.filter((r) => r.cls === cls).sort((a, b) => b.total - a.total)
               const rank = classRows.findIndex((r) => r.student === student) + 1
@@ -334,6 +396,7 @@ export function MarksEntry() {
 export function ResultPublish() {
   const { toast } = useApp()
   const { db, publishResult, myStudent } = useData()
+  const print = usePrint()
   const published = db.resultPublished
   const [step, setStep] = useState(1)
   const passCount = db.results.filter((r) => r.obtained >= 33).length
@@ -350,7 +413,16 @@ export function ResultPublish() {
       <PageHead
         title="ফলাফল প্রকাশ / Publish Result"
         sub="মার্কস যাচাই, গ্রেড ক্যালকুলেশন ও অভিভাবককে নোটিফিকেশন"
-        actions={<button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print Tabulation</button>}
+        actions={<button className="btn" onClick={() => print(
+          <PrintDoc db={db} title="ট্যাবুলেশন শিট / Tabulation Sheet" meta={examName}>
+            <PrintTable
+              head={['Student', 'Class', 'Subject', 'Full', 'Obtained', 'GP']}
+              rows={db.results.map((r) => [r.student || '—', r.cls || '—', r.subject, r.full || 100, r.obtained, r.gp != null ? Number(r.gp).toFixed(2) : '—'])}
+              align={['left', 'left', 'left', 'right', 'right', 'right']}
+            />
+          </PrintDoc>,
+          'Tabulation Sheet'
+        )}><Icon name="print" size={15} /> Print Tabulation</button>}
       />
       <div className="grid-2" style={{ gridTemplateColumns: '1.2fr 1fr' }}>
         <Card title="প্রকাশের ধাপ" sub={examName}>

@@ -15,6 +15,7 @@ import {
   query, where,
 } from 'firebase/firestore'
 import { normalizeForms } from './forms'
+import { normalizeExams } from './exams'
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyDh4NtVQ7gLIzljzkh0zDmb7lKmcsm-UKQ',
@@ -256,6 +257,36 @@ export const getForms = async () => {
 export const saveForms = async (list) => {
   await setDoc(doc(db, 'schools', SCHOOL_ID, 'public', 'forms'), { list }, { merge: true })
   return true
+}
+
+/* ── online MCQ exams ─────────────────────────────────────────
+   The exam definitions live in one world-readable doc
+   `schools/{id}/public/exams` = { list: [Exam] } — the same
+   pattern as public/forms. Each Exam's `id` is its public
+   address (/x/<id>). A signed-out visitor may CREATE one
+   attempt row (`data/examSubmissions__*`) — see firestore.rules. */
+export const getOnlineExams = async () => {
+  try {
+    const snap = await getDoc(doc(db, 'schools', SCHOOL_ID, 'public', 'exams'))
+    return normalizeExams(snap.exists() ? snap.data() : null)
+  } catch { return normalizeExams(null) }
+}
+
+export const saveOnlineExams = async (list) => {
+  await setDoc(doc(db, 'schools', SCHOOL_ID, 'public', 'exams'), { list }, { merge: true })
+  return true
+}
+
+export const submitExamAttempt = async (payload) => {
+  const id = 'ATT-' + Date.now().toString(36).toUpperCase()
+  await setDoc(doc(db, 'schools', SCHOOL_ID, 'data', `examSubmissions__${id}`), {
+    ...payload,
+    id,
+    __k: 'examSubmissions',
+    __id: id,
+    submittedAt: new Date().toISOString(),
+  })
+  return id
 }
 
 /* public self-registration → `directory/{email}` with approved:false.

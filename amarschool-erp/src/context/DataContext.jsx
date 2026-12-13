@@ -23,7 +23,7 @@ function buildEmpty() {
     students: [], teachers: [], classes: [], subjects: [], exams: [], results: [], resultPublished: false,
     feeHeads: [], invoices: [], payroll: [], expenses: [], attendance: [], notices: [], sms: [], smsBalance: 0,
     leaves: [], assignments: [], admissions: [], certificates: [], scholarships: [], library: [], inventory: [],
-    events: [], feedback: [], onlineClasses: [], alumni: [], users: [], transport: [], hostel: [],
+    events: [], feedback: [], onlineClasses: [], alumni: [], users: [], transport: [], hostel: [], examSubmissions: [],
     meals: { rate: 0, menu: [], summary: [] }, routine: { classes: {}, teachers: {} }, gate: [],
     audit: [], backups: [], branches: [], syllabus: {}, notifications: [], notifConfig: {},
     rolesMatrix: { roles: [], modules: [], access: {} },
@@ -53,7 +53,7 @@ const CLOUD_KEYS = [
   'subjects', 'feeHeads', 'payroll', 'expenses', 'leaves', 'assignments', 'admissions',
   'certificates', 'scholarships', 'library', 'inventory', 'events', 'feedback',
   'onlineClasses', 'alumni', 'transport', 'hostel', 'gate', 'backups', 'branches',
-  'results', 'attendance', 'classes', 'meals', 'routine',
+  'results', 'attendance', 'classes', 'meals', 'routine', 'examSubmissions',
   /* erp_docs singletons (objects / scalars) */
   'syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school', 'notifConfig', 'preferences',
 ]

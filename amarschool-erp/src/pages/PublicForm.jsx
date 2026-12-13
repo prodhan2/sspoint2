@@ -1,29 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Logo } from '../components/icons'
 import FieldInput from '../components/FieldInput'
+import FormShell, { APP_NAME } from '../components/FormShell'
 import { getForms, submitApplication, submitRegistration } from '../lib/firebase'
 import { findForm, lockedFields, visibleFields } from '../lib/forms'
-
-/* public page — reaches Firestore before sign-in, so the brand falls back here */
-const APP_NAME = 'SSPoint ERP'
-
-const I = ({ d, size = 17 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
-)
-
-const FEATS = {
-  admission: [
-    { t: 'অনলাইনে ভর্তি আবেদন', d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M9 15h6 M9 11h2' },
-    { t: 'কোনো লগইন লাগবে না', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1' },
-    { t: 'সরাসরি স্কুলে পৌঁছাবে', d: 'M22 2 11 13 M22 2l-7 20-4-9-9-4z' },
-  ],
-  registration: [
-    { t: 'নিজেই রেজিস্ট্রেশন করুন', d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1' },
-    { t: 'অ্যাডমিন অনুমোদনের পর লগইন', d: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4' },
-    { t: 'Google অ্যাকাউন্ট দিয়েই প্রবেশ', d: 'M21 12a9 9 0 1 1-9-9 M21 12h-9v-3h6.5' },
-  ],
-}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -42,7 +22,18 @@ export default function PublicForm({ kind }) {
     let live = true
     ;(async () => {
       const list = await getForms()
-      if (live) { setForm(findForm(list, { formId, kind })); setLoading(false) }
+      if (!live) return
+      const f = findForm(list, { formId, kind })
+      setForm(f)
+      /* pre-fill any field that carries a default value */
+      if (f) {
+        const seed = {}
+        for (const x of [...lockedFields(f), ...visibleFields(f)]) {
+          if (x.defaultValue !== undefined && x.defaultValue !== '') seed[x.key] = x.defaultValue
+        }
+        setData(seed)
+      }
+      setLoading(false)
     })()
     return () => { live = false }
   }, [formId, kind])
@@ -96,24 +87,7 @@ export default function PublicForm({ kind }) {
     }
   }
 
-  const shell = (children) => (
-    <div className="al">
-      <aside className="al-hero">
-        <div className="al-badge">
-          <Logo size={32} />
-          <b>{APP_NAME}</b>
-        </div>
-        <h1 className="al-word">{form ? form.title : 'ফরম'} <span className="al-cap">🎓</span></h1>
-        <p className="al-tag">{form?.desc || `অনলাইন ফরম — শিক্ষাবর্ষ ${new Date().getFullYear()}`}</p>
-        <ul className="al-feats">
-          {(FEATS[form?.kind] || FEATS.admission).map((f) => (
-            <li key={f.t}><span className="al-fi"><I d={f.d} size={16} /></span>{f.t}</li>
-          ))}
-        </ul>
-      </aside>
-      <main className="al-login"><div className="al-form">{children}</div></main>
-    </div>
-  )
+  const shell = (children) => <FormShell form={form}>{children}</FormShell>
 
   if (loading) return shell(<p className="al-sub" style={{ margin: '8px 0' }}>ফরম লোড হচ্ছে…</p>)
 
@@ -153,7 +127,10 @@ export default function PublicForm({ kind }) {
           <p className="al-sub">
             {form.successText} অনুমোদিত হলে এই Google অ্যাকাউন্ট (<b>{String(data.email || '').trim()}</b>) দিয়ে সাইন ইন করে ভিতরে ঢুকতে পারবেন।
           </p>
-          <Link className="btn" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} to="/login">লগইন পেজে যান</Link>
+          {form.successNote && <p className="al-sub">{form.successNote}</p>}
+          <Link className="btn" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} to="/login">
+            {form.successButton || 'লগইন পেজে যান'}
+          </Link>
         </>
       )
     }
@@ -161,12 +138,13 @@ export default function PublicForm({ kind }) {
       <>
         <h2 className="al-h">{form.successTitle} <span>/ Submitted</span></h2>
         <p className="al-sub">{form.successText}</p>
+        {form.successNote && <p className="al-sub">{form.successNote}</p>}
         <div className="field">
           <label>আবেদন নম্বর / Application ID</label>
           <input className="inp" style={{ width: '100%' }} value={done.id} readOnly />
         </div>
         <button className="btn" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} onClick={reset}>
-          আরেকটি আবেদন করুন
+          {form.successButton || 'আরেকটি আবেদন করুন'}
         </button>
       </>
     )
@@ -179,7 +157,7 @@ export default function PublicForm({ kind }) {
 
       {err && (
         <div className="lg-err">
-          <I d="M12 9v4 M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" size={15} />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 9v4 M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
           <span>{err}</span>
         </div>
       )}
@@ -190,7 +168,7 @@ export default function PublicForm({ kind }) {
 
       <button className="btn primary" type="submit" disabled={busy}
         style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
-        {busy ? 'পাঠানো হচ্ছে…' : 'জমা দিন'}
+        {busy ? 'পাঠানো হচ্ছে…' : (form.submitLabel || 'জমা দিন')}
       </button>
       <div className="al-foot">© {new Date().getFullYear()} {APP_NAME}</div>
     </form>

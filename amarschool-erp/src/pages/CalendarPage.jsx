@@ -3,6 +3,8 @@ import { PageHead, Card, Badge, Modal } from '../components/ui'
 import Icon from '../components/icons'
 import { useData } from '../context/DataContext'
 import { useApp } from '../context/AppContext'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable } from '../components/PrintDoc'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -12,9 +14,41 @@ const TYPE_COLOR = {
   Sports: '#15803d', Cultural: '#b45309',
 }
 
+/* print document — the month grid (7 columns) + the month's events list */
+function CalendarDoc({ db, month, year, cells, eventDays, events }) {
+  const weeks = []
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
+  const gridRows = weeks.map((w) =>
+    w.map((d) => {
+      if (!d) return ''
+      const evs = eventDays[d] || []
+      return (
+        <>
+          {d}
+          {evs.length > 0 && <div className="pd-note">{evs.map((e) => e.title).join(' · ')}</div>}
+        </>
+      )
+    }),
+  )
+  return (
+    <PrintDoc db={db} title={`${MONTHS[month]} ${year} — Academic Calendar`} meta={`মোট ${events.length} টি ইভেন্ট`}>
+      <div className="pd-cal">
+        <PrintTable head={WEEKDAYS} rows={gridRows} align={WEEKDAYS.map(() => 'center')} />
+      </div>
+      <div className="pd-mt-lg">
+        <PrintTable
+          head={['Date', 'Event']}
+          rows={events.map((e) => [e.start || '—', `${e.title || e.en || '—'}${e.type ? ` · ${e.type}` : ''}`])}
+        />
+      </div>
+    </PrintDoc>
+  )
+}
+
 export default function CalendarPage() {
   const { toast } = useApp()
   const { db, patch } = useData()
+  const print = usePrint()
   const realNow = new Date()
   const [month, setMonth] = useState(realNow.getMonth())
   const [year, setYear] = useState(realNow.getFullYear())
@@ -69,7 +103,7 @@ export default function CalendarPage() {
           <>
             <button className="btn" onClick={() => { if (month === 0) { setMonth(11); setYear(year - 1) } else setMonth(month - 1) }}>◀ Previous</button>
             <button className="btn" onClick={() => { if (month === 11) { setMonth(0); setYear(year + 1) } else setMonth(month + 1) }}>Next ▶</button>
-            <button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>
+            <button className="btn" onClick={() => print(<CalendarDoc db={db} month={month} year={year} cells={cells} eventDays={eventDays} events={inMonth} />, `${MONTHS[month]} ${year} — Academic Calendar`)}><Icon name="print" size={15} /> Print</button>
             <button className="btn primary" onClick={() => setForm({ title: '', type: 'Academic', venue: '', start: stamp(year, month, selected), end: stamp(year, month, selected) })}><Icon name="plus" size={15} /> নতুন ইভেন্ট</button>
           </>
         }

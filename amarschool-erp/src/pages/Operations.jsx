@@ -5,6 +5,8 @@ import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
 import { listDirectory, saveDirectoryEntry, deleteDirectoryEntry } from '../lib/firebase'
 import { roleLabel } from '../nav'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
 
 const money = (n) => '৳' + Number(n).toLocaleString('en-US')
 
@@ -458,6 +460,7 @@ export function Messages() {
 export function Payroll() {
   const { toast } = useApp()
   const { db, processPayroll } = useData()
+  const print = usePrint()
   const payroll = db.payroll
   const expenses = db.expenses
   const [selected, setSelected] = useState([])
@@ -470,7 +473,15 @@ export function Payroll() {
         sub={`${monthLabel} · শিক্ষক ও কর্মচারী`}
         actions={
           <>
-            <button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>
+            <button className="btn" onClick={() => print(
+              <PrintDoc db={db} title="বেতন শীট / Payroll Sheet" meta={monthLabel}>
+                <PrintTable
+                  head={['#', 'Name', 'Designation', 'Basic', 'Allowance', 'Deduction', 'Net']}
+                  align={['left', 'left', 'left', 'right', 'right', 'right', 'right']}
+                  rows={payroll.map((p) => [p.id, p.name, p.role || '—', money(p.basic), money(p.allow), money(p.deduct), money(p.basic + p.allow - p.deduct)])}
+                  foot={['', '', 'Total', '', '', '', money(payroll.reduce((a, p) => a + p.basic + p.allow - p.deduct, 0))]}
+                />
+              </PrintDoc>, 'বেতন শীট / Payroll Sheet')}><Icon name="print" size={15} /> Print</button>
             <button className="btn primary" onClick={() => {
               const ids = pending.map((p) => p.id)
               if (!ids.length) { toast('সব বেতন ইতিমধ্যে পরিশোধিত', 'error'); return }
@@ -499,27 +510,20 @@ export function Payroll() {
                   <td>{money(p.basic)}</td><td>{money(p.allow)}</td><td>{money(p.deduct)}</td>
                   <td><b>{money(p.basic + p.allow - p.deduct)}</b></td>
                   <td><Badge tone={p.status === 'Paid' ? 'green' : p.status === 'Pending' ? 'amber' : 'gray'}>{p.status}</Badge></td>
-                  <td><button className="btn sm" onClick={() => {
-                    const lines = [
-                      db.settings?.name || 'School',
-                      'PAYSLIP · ' + (p.month || new Date().toISOString().slice(0, 7)),
-                      '',
-                      'Name    : ' + p.name,
-                      'Role    : ' + (p.role || p.designation || '—'),
-                      'Basic   : ' + money(p.basic || 0),
-                      'Allow.  : ' + money(p.allow || 0),
-                      'Deduct  : ' + money(p.deduct || 0),
-                      '-----------------------------',
-                      'Net Pay : ' + money((p.basic || 0) + (p.allow || 0) - (p.deduct || 0)),
-                      'Status  : ' + (p.status || 'Pending'),
-                    ].join('\n')
-                    const a = document.createElement('a')
-                    a.href = URL.createObjectURL(new Blob([lines], { type: 'text/plain;charset=utf-8' }))
-                    a.download = `payslip-${String(p.name).replace(/\s+/g, '-')}.txt`
-                    a.click()
-                    URL.revokeObjectURL(a.href)
-                    toast(`${p.name} — payslip ডাউনলোড হয়েছে`)
-                  }}>Payslip</button></td>
+                  <td><button className="btn sm" onClick={() => print(
+                    <PrintDoc db={db} title="পে-স্লিপ / Payslip" meta={p.name}>
+                      <PrintKV pairs={[
+                        ['কর্মচারীর নাম', p.name],
+                        ['পদবি', p.role || p.designation || '—'],
+                        ['মাস', p.month || new Date().toISOString().slice(0, 7)],
+                        ['মূল বেতন', money(p.basic || 0)],
+                        ['ভাতা', money(p.allow || 0)],
+                        ['কর্তন', money(p.deduct || 0)],
+                        ['নিট বেতন', money((p.basic || 0) + (p.allow || 0) - (p.deduct || 0))],
+                      ]} />
+                      <div className="pd-mt-lg"><span className="pd-amount">নিট পরিশোধযোগ্য: {money((p.basic || 0) + (p.allow || 0) - (p.deduct || 0))}</span></div>
+                      <div className="pd-sign"><span>কর্মচারী</span><span>হিসাবরক্ষক</span></div>
+                    </PrintDoc>, 'পে-স্লিপ / Payslip')}>Payslip</button></td>
                 </tr>
               ))}
             </tbody>

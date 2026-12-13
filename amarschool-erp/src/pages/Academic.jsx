@@ -4,16 +4,35 @@ import Icon from '../components/icons'
 
 import { useData } from '../context/DataContext'
 import { useApp } from '../context/AppContext'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable } from '../components/PrintDoc'
 
 /* weekly routine configuration — periods are fixed by the school, everything else comes from the DB */
 const PERIODS = ['9:00-9:45', '9:45-10:30', '10:30-11:15', '11:15-11:30', '11:30-12:15', '12:15-1:00']
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu']
 const blankGrid = () => Object.fromEntries(DAYS.map((d) => [d, ['Free', 'Free', 'BREAK', 'Free', 'Free', 'Free']]))
 
+/* print document — full weekly class routine (all periods, one row per day) */
+function RoutineDoc({ db, clsName, grid }) {
+  const rows = DAYS.map((d) => [
+    d,
+    ...PERIODS.map((_, i) => {
+      const v = grid?.[d]?.[i] || 'Free'
+      return v === 'BREAK' ? 'Tiffin' : v
+    }),
+  ])
+  return (
+    <PrintDoc db={db} title="ক্লাস রুটিন / Class Routine" meta={clsName}>
+      <PrintTable head={['Day', ...PERIODS]} rows={rows} />
+    </PrintDoc>
+  )
+}
+
 export function Routine() {
   const { toast } = useApp()
   const [view, setView] = useState('class')
   const { db, setRoutineCell, resetRoutine } = useData()
+  const print = usePrint()
   const classOptions = [...new Set(db.classes.map((c) => `${c.name} (${c.section})`))]
   const [clsName, setClsName] = useState('')
   const [edit, setEdit] = useState(null)
@@ -60,7 +79,7 @@ export function Routine() {
                 <Icon name="trash" size={15} /> Reset
               </button>
             )}
-            <button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>
+            <button className="btn" onClick={() => print(<RoutineDoc db={db} clsName={clsName} grid={grid} />, 'ক্লাস রুটিন / Class Routine')}><Icon name="print" size={15} /> Print</button>
             <button className="btn primary" onClick={() => {
               const g = grid
               const head = ['Day', ...PERIODS].join(',')
@@ -410,9 +429,47 @@ export function Library() {
 
 
 /* ── Student ID Card generator ───────────────────── */
+/* print document — EVERY student's ID card, laid out 3 per row */
+function IdCardsDoc({ db }) {
+  const students = db.students || []
+  return (
+    <PrintDoc db={db} title="শিক্ষার্থী আইডি কার্ড / ID Cards" meta={`${students.length} জন শিক্ষার্থী`}>
+      <div className="pd-grid">
+        {students.map((s) => (
+          <div className="id-card" key={s.id}>
+            <div className="id-head">
+              <div>
+                <b>{db.settings.name || '—'}</b>
+                <div style={{ fontSize: 8.5, opacity: 0.85 }}>{db.settings.address || '—'}{db.settings.eiin ? ` · EIIN ${db.settings.eiin}` : ''}</div>
+              </div>
+              <span className="id-year">{db.settings.session || '—'}</span>
+            </div>
+            <div className="id-body">
+              <div className="id-photo">{s.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}</div>
+              <div className="id-info">
+                <div className="id-name">{s.name}</div>
+                <div>Class: {s.cls} ({s.sec})</div>
+                <div>Roll: {String(s.roll).padStart(2, '0')}</div>
+                <div>ID: {s.id}</div>
+                <div>Blood: {s.blood || '—'}</div>
+              </div>
+              <div className="id-qr" />
+            </div>
+            <div className="id-foot">
+              <span>Guardian: {s.guardian}</span>
+              <span>{s.mobile}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </PrintDoc>
+  )
+}
+
 export function IdCards() {
   const { toast } = useApp()
   const { db } = useData()
+  const print = usePrint()
   const [layout, setLayout] = useState('3x3')
   const students = db.students
   return (
@@ -427,7 +484,7 @@ export function IdCards() {
               <option value="2x4">2 × 4 per page</option>
             </select>
             <button className="btn" onClick={() => setLayout(layout === '3x3' ? '2x4' : '3x3')}><Icon name="edit" size={15} /> Toggle layout</button>
-            <button className="btn primary" onClick={() => window.print()}><Icon name="print" size={15} /> Print All</button>
+            <button className="btn primary" onClick={() => print(<IdCardsDoc db={db} />, 'শিক্ষার্থী আইডি কার্ড / ID Cards')}><Icon name="print" size={15} /> Print All</button>
           </>
         }
       />

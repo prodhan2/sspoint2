@@ -407,6 +407,49 @@ select.sel:focus, input.inp:focus, textarea.inp:focus { border-color: var(--bran
   .sidebar, .topbar, .head-actions { display: none !important; }
 }
 
+/* ─────────────────────────────────────────────────────────────
+   PROFESSIONAL PRINT / PDF — letterhead A4 documents
+   Only `.print-doc` prints; the whole app is hidden.
+   ───────────────────────────────────────────────────────────── */
+.print-doc { display: none; }
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm 10mm; }
+  html, body { background: #fff !important; }
+  body > #root, .toasts, .modal-backdrop { display: none !important; }
+  .print-doc { display: block !important; }
+
+  .pd-page { font-size: 11px; color: #0f172a; font-family: 'Noto Sans Bengali', system-ui, sans-serif; }
+  .pd-head { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #1e3c72; padding-bottom: 8px; }
+  .pd-head-t b { font-size: 15px; display: block; color: #1e3c72; }
+  .pd-head-t span, .pd-head-r span { font-size: 9.5px; color: #55617a; }
+  .pd-head-r { margin-left: auto; text-align: right; }
+  .pd-head-r b { font-size: 11px; color: #1e3c72; display: block; }
+  .pd-title { display: flex; align-items: baseline; justify-content: space-between; margin: 10px 0 8px; }
+  .pd-title h1 { font-size: 13px; letter-spacing: .3px; margin: 0; }
+  .pd-title span { font-size: 9.5px; color: #55617a; }
+  .pd-table { width: 100%; border-collapse: collapse; }
+  .pd-table th, .pd-table td { border: 1px solid #cbd5e1; padding: 4px 6px; }
+  .pd-table thead th { background: #eef2f8; }
+  .pd-table tfoot td { background: #f6f8fc; }
+  .pd-kv { width: 100%; border-collapse: collapse; }
+  .pd-kv th { text-align: left; width: 38%; color: #55617a; font-weight: 600; padding: 3px 8px 3px 0; vertical-align: top; }
+  .pd-kv td { padding: 3px 0; }
+  .pd-foot { display: flex; justify-content: space-between; margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 6px; font-size: 9px; color: #55617a; }
+  tr, .pd-block, .id-card { break-inside: avoid; }
+  .pd-sign { display: flex; justify-content: space-between; margin-top: 34px; font-size: 10px; }
+  .pd-sign span { border-top: 1px solid #64748b; padding-top: 3px; min-width: 130px; text-align: center; }
+  .pd-amount { font-size: 15px; font-weight: 800; }
+  .pd-cols { display: flex; gap: 24px; }
+  .pd-cols > div { flex: 1; }
+  .pd-mt { margin-top: 10px; }
+  .pd-mt-lg { margin-top: 22px; }
+  .pd-note { font-size: 9.5px; color: #55617a; margin-top: 8px; }
+  .pd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pd-grid .id-card { border: 1px solid #cbd5e1; }
+  .pd-cal td { height: 62px; vertical-align: top; }
+}
+
 /* ── Embedded fonts (Bangla + Latin) — no network needed ─── */
 @font-face {
   font-family: 'Noto Sans Bengali';

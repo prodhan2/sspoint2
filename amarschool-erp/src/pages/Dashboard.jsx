@@ -6,12 +6,38 @@ import Hero from '../components/Hero'
 import Icon from '../components/icons'
 
 import { useData, gradeOf } from '../context/DataContext'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable } from '../components/PrintDoc'
 
 const fmt = (n) => '৳' + n.toLocaleString('en-US')
+
+/* print document — key school stats + recent notices */
+function SummaryDoc({ db, stats, teachers, notices }) {
+  const list = (notices || []).slice(0, 5)
+  return (
+    <PrintDoc db={db} title="স্কুল সারসংক্ষেপ / Summary Report">
+      <PrintTable
+        head={['বিবরণ / Metric', 'মান / Value']}
+        rows={[
+          ['মোট শিক্ষার্থী / Students', String(stats.students)],
+          ['শিক্ষক ও কর্মচারী / Staff', String(teachers.length)],
+          ['মোট আদায় / Collected', '৳' + Number(stats.collected).toLocaleString('en-IN')],
+          ['বকেয়া / Outstanding', '৳' + Number(stats.due).toLocaleString('en-IN')],
+          ['ডিফল্টার / Defaulters', String(stats.defaulters)],
+        ]}
+        align={['left', 'right']}
+      />
+      <div className="pd-mt-lg">
+        <PrintTable head={['Date', 'Notice']} rows={list.map((n) => [n.date || '—', n.titleBn || n.title || '—'])} />
+      </div>
+    </PrintDoc>
+  )
+}
 
 export default function Dashboard() {
   const { user } = useApp()
   const { db, stats, attendanceToday, monthlyCollection, attendanceTrend, classPerformance, rateOf } = useData()
+  const print = usePrint()
   const school = db.settings
   const notices = db.notices
   const students = db.students
@@ -44,7 +70,7 @@ export default function Dashboard() {
               {role === 'teacher' && <button className="hero-cta" onClick={() => nav('/attendance')}><Icon name="check" size={15} /> উপস্থিতি নিন</button>}
               {role === 'student' && <button className="hero-cta" onClick={() => nav('/exam/results')}><Icon name="exam" size={15} /> রেজাল্ট দেখুন</button>}
               {role === 'parent' && <button className="hero-cta" onClick={() => nav('/fees')}><Icon name="money" size={15} /> বেতন পরিশোধ</button>}
-              <button className="hero-ghost" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>
+              <button className="hero-ghost" onClick={() => print(<SummaryDoc db={db} stats={stats} teachers={teachers} notices={notices} />, 'স্কুল সারসংক্ষেপ / Summary Report')}><Icon name="print" size={15} /> Print</button>
             </>
           }
           card={

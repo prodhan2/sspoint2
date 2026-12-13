@@ -4,6 +4,8 @@ import Icon from '../components/icons'
 import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
 import { LineChart } from '../components/ui'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable } from '../components/PrintDoc'
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
@@ -135,6 +137,7 @@ export default function Attendance() {
 
 export function AttendanceReport() {
   const { db } = useData()
+  const print = usePrint()
   const now = new Date()
   const [month, setMonth] = useState(`${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`)
   const [clsName, setClsName] = useState('')
@@ -181,7 +184,7 @@ export function AttendanceReport() {
             <select className="sel" value={month} onChange={(e) => setMonth(e.target.value)}>
               {monthOptions.map((m) => <option key={m}>{m}</option>)}
             </select>
-            <button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>
+            <button className="btn" onClick={() => print(<AttendanceRegisterDoc db={db} clsName={clsName} month={month} rows={rows} days={days} mark={mark} pct={pct} />, 'উপস্থিতি রেজিস্টার / Attendance Register')}><Icon name="print" size={15} /> Print</button>
           </>
         }
       />
@@ -227,5 +230,24 @@ export function AttendanceReport() {
         </div>
       </Card>
     </>
+  )
+}
+
+/* ── print document ────────────────────────────────────────── */
+function AttendanceRegisterDoc({ db, clsName, month, rows, days, mark, pct }) {
+  return (
+    <PrintDoc db={db} title="উপস্থিতি রেজিস্টার / Attendance Register" meta={`${clsName} · ${month}`}>
+      <PrintTable
+        head={['Roll', 'Name', ...days.map(String), '%']}
+        align={['left', 'left', ...days.map(() => 'center'), 'center']}
+        rows={rows.map((s) => [
+          String(s.roll).padStart(2, '0'),
+          s.name,
+          ...days.map((d) => mark(s.id, d)),
+          pct(s.id) === null ? '—' : `${pct(s.id)}%`,
+        ])}
+      />
+      <p className="pd-note pd-mt">P = Present · L = Late · A = Absent · – = Holiday/Future</p>
+    </PrintDoc>
   )
 }

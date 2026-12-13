@@ -3,10 +3,13 @@ import { PageHead, Card, Badge, StatusBadge, Avatar, SearchBox, Modal, Progress 
 import Icon from '../components/icons'
 import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
 
 export default function Students() {
   const { toast } = useApp()
   const { db, addStudent, updateStudent, deleteStudent, patch, rateOf } = useData()
+  const print = usePrint()
   const rows = db.students
   const [q, setQ] = useState('')
   const [cls, setCls] = useState('All')
@@ -65,7 +68,7 @@ export default function Students() {
         actions={
           <>
             <button className="btn" onClick={exportCsv}><Icon name="download" size={15} /> Export CSV</button>
-            <button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>
+            <button className="btn" onClick={() => print(<StudentListDoc db={db} rows={filtered} rateOf={rateOf} />, 'শিক্ষার্থী তালিকা / Student List')}><Icon name="print" size={15} /> Print</button>
             <button className="btn primary" onClick={() => (window.location.hash = '#/students/new')}><Icon name="plus" size={15} /> নতুন শিক্ষার্থী</button>
           </>
         }
@@ -147,7 +150,7 @@ export default function Students() {
             <>
               <button className="btn ghost-danger" onClick={() => setConfirmDel(selected)}><Icon name="trash" size={14} /> Delete</button>
               <button className="btn" onClick={() => setEditing({ ...selected })}><Icon name="edit" size={14} /> Edit</button>
-              <button className="btn primary" onClick={() => { toast('Student profile PDF তৈরি হচ্ছে…') }}><Icon name="download" size={14} /> Profile PDF</button>
+              <button className="btn primary" onClick={() => print(<StudentProfileDoc db={db} selected={selected} rateOf={rateOf} />, `${selected.name} — প্রোফাইল`)}><Icon name="download" size={14} /> Profile PDF</button>
             </>
           }
         >
@@ -374,5 +377,60 @@ export function Promotion() {
         </Card>
       </div>
     </>
+  )
+}
+
+/* ── print documents ───────────────────────────────────────── */
+function StudentListDoc({ db, rows, rateOf }) {
+  return (
+    <PrintDoc db={db} title="শিক্ষার্থী তালিকা / Student List" meta={`${rows.length} জন শিক্ষার্থী`}>
+      <PrintTable
+        head={['Roll', 'Name', 'Class', 'Section', 'Guardian', 'Mobile', 'Fee', 'Attendance']}
+        rows={rows.map((s) => [
+          String(s.roll).padStart(2, '0'),
+          s.name,
+          s.cls,
+          s.sec,
+          s.guardian,
+          s.mobile,
+          s.fee,
+          rateOf(s) === null ? '—' : `${rateOf(s)}%`,
+        ])}
+      />
+    </PrintDoc>
+  )
+}
+
+function StudentProfileDoc({ db, selected, rateOf }) {
+  const rate = rateOf(selected)
+  return (
+    <PrintDoc db={db} title={`${selected.name} — প্রোফাইল`}>
+      <PrintKV pairs={[
+        ['ID', selected.id],
+        ['Class', `${selected.cls} (${selected.sec})`],
+        ['Roll', selected.roll],
+        ['Gender', selected.gender],
+        ['Guardian', selected.guardian],
+        ['Guardian Mobile', selected.mobile],
+        ['Attendance', rate === null ? 'রেজিস্টার নেই' : `${rate}%`],
+        ['Class Teacher', db.classes.find((c) => c.name === selected.cls)?.teacher || '—'],
+        ['Transport', selected.transport || '—'],
+        ['Hostel', selected.hostel || '—'],
+        ['Blood Group', selected.blood || '—'],
+      ]} />
+      <div className="pd-mt-lg">
+        <h4 className="pd-block">Fee History</h4>
+        <PrintTable
+          head={['Invoice', 'Head', 'Amount', 'Status']}
+          align={['left', 'left', 'right', 'left']}
+          rows={db.invoices.filter((i) => i.student === selected.name).map((i) => [
+            i.id,
+            i.head,
+            `৳${i.amount.toLocaleString()}`,
+            i.status,
+          ])}
+        />
+      </div>
+    </PrintDoc>
   )
 }

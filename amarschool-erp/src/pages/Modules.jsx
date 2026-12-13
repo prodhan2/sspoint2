@@ -5,13 +5,34 @@ import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
 import { syncNow } from '../lib/sync'
 import { getForms } from '../lib/firebase'
+import { reviewColumns, headLabel, labelOf } from '../lib/forms'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable } from '../components/PrintDoc'
 
 const money = (n) => '৳' + Number(n).toLocaleString('en-US')
+
+/* printed admission merit list — ranked by admission-test score */
+function AdmissionMeritDoc({ db, rows }) {
+  const ranked = [...rows]
+    .map((r) => ({ ...r, score: Number(String(r.test).split('/')[0]) || 0 }))
+    .sort((a, b) => b.score - a.score)
+  return (
+    <PrintDoc db={db} title="ভর্তি মেধা তালিকা / Admission Merit List" meta={`${ranked.length} জন আবেদনকারী`}>
+      <PrintTable
+        align={['left', 'left', 'left', 'left', 'right', 'left']}
+        head={['মেধাস্থান / Rank', 'আবেদন নম্বর', 'নাম / Name', 'শ্রেণি / Class', 'টেস্ট নম্বর', 'অবস্থা / Status']}
+        rows={ranked.map((r, i) => [i + 1, r.id, r.name, r.cls || '—', r.test || '—', r.status || '—'])}
+      />
+      <div className="pd-sign"><span>ভর্তি কমিটি</span><span>প্রধান শিক্ষক</span></div>
+    </PrintDoc>
+  )
+}
 
 /* ── Online Admissions ───────────────────────────── */
 export function Admissions() {
   const { toast } = useApp()
   const { db, patch, setAdmissionStatus, admitApplicant, stats } = useData()
+  const print = usePrint()
   const rows = db.admissions
   const students = db.students
   const [sel, setSel] = useState(null)
@@ -30,12 +51,18 @@ export function Admissions() {
   const origin = globalThis.window?.location?.origin || 'https://sspoint1.web.app'
   /* the admission form's own unique id — /f/<id>, with the legacy link as a fallback */
   const formLink = admForm ? `${origin}/f/${admForm.id}` : `${origin}/admissions/new`
-  const labelOf = (k) => {
-    if (!admForm) return k
-    if (admForm.labels?.[k]) return admForm.labels[k]
-    const f = (admForm.fields || []).find((x) => x.key === k)
-    return f ? f.label : k
+  /* reviewer table columns — admin-chosen, else the default nine; Application & Status always shown */
+  const cols = reviewColumns(admForm)
+  const cell = (a, k) => {
+    if (k === 'id') return <b>{a.id}</b>
+    if (k === 'name') return <div className="person"><Avatar name={a.name} size={28} /><b>{a.name}</b></div>
+    if (k === 'docs') return <Badge tone={a.docs === 'Complete' ? 'green' : 'amber'}>{a.docs}</Badge>
+    if (k === 'status') return <StatusBadge status={a.status} />
+    if (k === 'date') return <span className="hint">{a.date}</span>
+    return (a[k] == null || a[k] === '') ? '—' : String(a[k])
   }
+  /* the Review modal's fields — admin-chosen; empty ⇒ the built-in summary + "অতিরিক্ত তথ্য" */
+  const rvFields = admForm && (admForm.reviewFields || []).length ? admForm.reviewFields : null
   const copyLink = async () => {
     try { await navigator.clipboard.writeText(formLink) } catch { /* clipboard blocked */ }
     toast(`আবেদন ফরম লিংক কপি হয়েছে — ${formLink}`)
@@ -73,6 +100,7 @@ export function Admissions() {
           <>
             <button className="btn" onClick={copyLink}><Icon name="id" size={15} /> Public Form Link</button>
             <button className="btn" onClick={() => setForm({ name: '', cls: db.classes[0]?.name || '', guardian: '', mobile: '' })}><Icon name="plus" size={15} /> নতুন আবেদন</button>
+            <button className="btn" onClick={() => print(<AdmissionMeritDoc db={db} rows={rows} />, 'Admission Merit List')}><Icon name="print" size={15} /> Merit List PDF</button>
             <button className="btn primary" onClick={meritList}><Icon name="table" size={15} /> Generate Merit List</button>
           </>
         }
@@ -86,16 +114,11 @@ export function Admissions() {
       <Card noBody title="আবেদনের তালিকা" action={<SearchBox value={q} onChange={setQ} placeholder="নাম / আইডি / অভিভাবক…" />}>
         <div className="table-wrap">
           <table className="tbl">
-            <thead><tr><th>Application</th><th>Applicant</th><th>Applied Class</th><th>Guardian</th><th>Mobile</th><th>Documents</th><th>Admission Test</th><th>Date</th><th>Status</th><th></th></tr></thead>
+            <thead><tr>{cols.map((k) => <th key={k}>{headLabel(admForm, k)}</th>)}<th></th></tr></thead>
             <tbody>
               {view.map((a) => (
                 <tr key={a.id}>
-                  <td><b>{a.id}</b></td>
-                  <td><div className="person"><Avatar name={a.name} size={28} /><b>{a.name}</b></div></td>
-                  <td>{a.cls}</td><td>{a.guardian}</td><td>{a.mobile}</td>
-                  <td><Badge tone={a.docs === 'Complete' ? 'green' : 'amber'}>{a.docs}</Badge></td>
-                  <td>{a.test}</td><td className="hint">{a.date}</td>
-                  <td><StatusBadge status={a.status} /></td>
+                  {cols.map((k) => <td key={k}>{cell(a, k)}</td>)}
                   <td><button className="btn sm" onClick={() => setSel(a)}>Review</button></td>
                 </tr>
               ))}
@@ -120,30 +143,47 @@ export function Admissions() {
               <div className="hint">Applied for {sel.cls} · Application {sel.date}</div>
             </div>
           </div>
-          <dl className="kv">
-            <dt>Guardian</dt><dd>{sel.guardian}</dd>
-            <dt>Mobile</dt><dd>{sel.mobile}</dd>
-            <dt>Documents</dt><dd><Badge tone={sel.docs === 'Complete' ? 'green' : 'amber'}>{sel.docs}</Badge></dd>
-            <dt>Admission Test</dt><dd>{sel.test}</dd>
-            <dt>Previous School</dt><dd>{sel.prevSchool || '—'}</dd>
-            <dt>Blood Group</dt><dd>{sel.blood || '—'}</dd>
-          </dl>
-          {(() => {
-            const extra = Object.entries(sel).filter(([k, v]) =>
-              !KNOWN.includes(k) && v != null && v !== '' && typeof v !== 'object')
-            if (!extra.length) return null
-            return (
-              <>
-                <div className="divider" />
-                <h4 style={{ fontSize: 13, marginBottom: 8 }}>অতিরিক্ত তথ্য / Additional info</h4>
-                <dl className="kv">
-                  {extra.map(([k, v]) => (
-                    <React.Fragment key={k}><dt>{labelOf(k)}</dt><dd>{String(v)}</dd></React.Fragment>
-                  ))}
-                </dl>
-              </>
-            )
-          })()}
+          {rvFields ? (
+            <dl className="kv">
+              {rvFields.map((k) => (
+                <React.Fragment key={k}>
+                  <dt>{headLabel(admForm, k)}</dt>
+                  <dd>
+                    {k === 'docs' ? <Badge tone={sel.docs === 'Complete' ? 'green' : 'amber'}>{sel.docs}</Badge>
+                      : (k === 'status' ? <StatusBadge status={sel.status} />
+                        : ((sel[k] == null || sel[k] === '') ? '—' : String(sel[k])))}
+                  </dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          ) : (
+            <>
+              <dl className="kv">
+                <dt>Guardian</dt><dd>{sel.guardian}</dd>
+                <dt>Mobile</dt><dd>{sel.mobile}</dd>
+                <dt>Documents</dt><dd><Badge tone={sel.docs === 'Complete' ? 'green' : 'amber'}>{sel.docs}</Badge></dd>
+                <dt>Admission Test</dt><dd>{sel.test}</dd>
+                <dt>Previous School</dt><dd>{sel.prevSchool || '—'}</dd>
+                <dt>Blood Group</dt><dd>{sel.blood || '—'}</dd>
+              </dl>
+              {(() => {
+                const extra = Object.entries(sel).filter(([k, v]) =>
+                  !KNOWN.includes(k) && v != null && v !== '' && typeof v !== 'object')
+                if (!extra.length) return null
+                return (
+                  <>
+                    <div className="divider" />
+                    <h4 style={{ fontSize: 13, marginBottom: 8 }}>অতিরিক্ত তথ্য / Additional info</h4>
+                    <dl className="kv">
+                      {extra.map(([k, v]) => (
+                        <React.Fragment key={k}><dt>{labelOf(admForm, k)}</dt><dd>{String(v)}</dd></React.Fragment>
+                      ))}
+                    </dl>
+                  </>
+                )
+              })()}
+            </>
+          )}
           <div className="divider" />
           <h4 style={{ fontSize: 13, marginBottom: 8 }}>Documents</h4>
           {['Birth Certificate', 'Previous Marksheet', 'Guardian NID', 'Photo'].map((d, i) => (
@@ -189,9 +229,28 @@ export function Admissions() {
 }
 
 /* ── Certificates ────────────────────────────────── */
+function CertificateDoc({ db, name }) {
+  const st = db.students.find((x) => x.name === name)
+  return (
+    <PrintDoc db={db} title="সার্টিফিকেট / Certificate" meta={name}>
+      <div style={{ textAlign: 'center', letterSpacing: 2, fontWeight: 700 }}>TESTIMONIAL</div>
+      <p className="pd-mt" style={{ lineHeight: 1.9 }}>
+        This is to certify that <b>{name}</b>, son/daughter of {st?.guardian || '—'}, was a regular student of this
+        institution in {st ? `${st.cls} (Section ${st.sec})` : '—'} during the session {db.settings?.session || new Date().getFullYear()}. To the best of my knowledge he bears a
+        good moral character and did not take part in any activity subversive of discipline.
+      </p>
+      <div className="pd-sign">
+        <span>{'Date: ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+        <span>Principal</span>
+      </div>
+    </PrintDoc>
+  )
+}
+
 export function Certificates() {
   const { toast } = useApp()
   const { db, issueCertificate } = useData()
+  const print = usePrint()
   const rows = db.certificates
   const students = db.students
   const [open, setOpen] = useState(false)
@@ -230,7 +289,7 @@ export function Certificates() {
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button className="btn sm" onClick={() => { setPreviewName(c.student); toast(`${c.student}-এর সার্টিফিকেট প্রিভিউ`) }}>Preview</button>
-                        <button className="btn sm" onClick={() => window.print()}>Print</button>
+                        <button className="btn sm" onClick={() => print(<CertificateDoc db={db} name={c.student} />, 'সার্টিফিকেট / Certificate')}>Print</button>
                       </div>
                     </td>
                   </tr>
@@ -262,7 +321,7 @@ export function Certificates() {
               issueCertificate({ type, student: previewName, cls: (() => { const st = db.students.find((x) => x.name === previewName); return st ? `${st.cls} (${st.sec})` : '—' })(), status: 'Draft' })
               toast(`ড্রাফট ডাটাবেজে সেভ হয়েছে — ${previewName}`)
             }}><Icon name="save" size={14} /> Save Draft</button>
-            <button className="btn primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => window.print()}><Icon name="print" size={14} /> Print</button>
+            <button className="btn primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => print(<CertificateDoc db={db} name={previewName} />, 'সার্টিফিকেট / Certificate')}><Icon name="print" size={14} /> Print</button>
           </div>
         </Card>
       </div>

@@ -3,41 +3,42 @@ import { PageHead, Card, Badge, StatusBadge, Stat, SearchBox, Modal, Bars, Progr
 import Icon from '../components/icons'
 import { useApp } from '../context/AppContext'
 import { useData } from '../context/DataContext'
+import { usePrint } from '../lib/print'
+import { PrintDoc, PrintTable, PrintKV } from '../components/PrintDoc'
 
 const money = (n) => '৳' + Number(n).toLocaleString('en-US')
 
 
-/* shared receipt printer — writes a real file from the invoice row + school settings */
-function downloadReceipt(r, db, toast) {
+/* shared receipt printer — renders a real A4 fee receipt from the invoice row */
+function downloadReceipt(r, db, print) {
   const money = (n) => '৳' + Number(n || 0).toLocaleString('en-US')
-  const lines = [
-    db.settings?.name || 'School',
-    db.settings?.address || '',
-    'FEE RECEIPT',
-    '-----------------------------',
-    'Invoice : ' + r.id,
-    'Student : ' + (r.student || r.student_name || '—'),
-    'Class   : ' + (r.cls || '—'),
-    'Head    : ' + (r.head || '—'),
-    'Amount  : ' + money(r.amount),
-    'Paid    : ' + money(r.paid),
-    'Due     : ' + money(Math.max(0, (r.amount || 0) - (r.paid || 0))),
-    'Status  : ' + (r.status || '—'),
-    'Date    : ' + new Date().toLocaleString('en-GB'),
-    '-----------------------------',
-    'This is a system generated receipt.',
-  ].join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([lines], { type: 'text/plain;charset=utf-8' }))
-  a.download = 'receipt-' + r.id + '.txt'
-  a.click()
-  URL.revokeObjectURL(a.href)
-  toast('রিসিট ডাউনলোড হয়েছে — ' + r.id)
+  const due = Math.max(0, (r.amount || 0) - (r.paid || 0))
+  print(
+    <PrintDoc db={db} title="ফি রিসিট / Fee Receipt" meta={r.id}>
+      <PrintKV pairs={[
+        ['ইনভয়েস / Invoice', r.id],
+        ['শিক্ষার্থী / Student', r.student || r.student_name || '—'],
+        ['শ্রেণি / Class', r.cls || '—'],
+        ['খাত / Head', r.head || '—'],
+        ['মোট / Amount', money(r.amount)],
+        ['পরিশোধিত / Paid', money(r.paid)],
+        ['বাকি / Due', money(due)],
+        ['মাধ্যম / Method', r.method || '—'],
+        ['Trx ID', r.trx || '—'],
+        ['স্ট্যাটাস / Status', r.status || '—'],
+        ['তারিখ / Date', r.date || new Date().toLocaleDateString('en-GB')],
+      ]} />
+      <p className="pd-mt pd-amount">মোট পরিশোধিত: {money(r.paid)}</p>
+      <div className="pd-sign"><span>অভিভাবক</span><span>আদায়কারী</span></div>
+    </PrintDoc>,
+    'Fee Receipt'
+  )
 }
 
 export function FeeCollection() {
   const { toast } = useApp()
   const { db, stats, collectFee, generateInvoices, monthlyCollection } = useData()
+  const print = usePrint()
   const rows = db.invoices
   const [q, setQ] = useState('')
   const [pay, setPay] = useState(null)
@@ -140,7 +141,7 @@ export function FeeCollection() {
                   <td>
                     {r.status !== 'Paid'
                       ? <button className="btn sm primary" onClick={() => openPay(r)}>Collect</button>
-                      : <button className="btn sm" onClick={() => downloadReceipt(r, db, toast)}>Receipt</button>}
+                      : <button className="btn sm" onClick={() => downloadReceipt(r, db, print)}>Receipt</button>}
                   </td>
                 </tr>
               ))}
@@ -206,17 +207,31 @@ export function FeeCollection() {
 export function Invoices() {
   const { db, stats, myStudent } = useData()
   const { toast } = useApp()
+  const print = usePrint()
   const [q, setQ] = useState('')
   const rows = db.invoices.filter((r) => [r.student, r.id, r.head].join(' ').toLowerCase().includes(q.toLowerCase()))
   const first = db.invoices[0]
   const who = myStudent?.name || first?.student || '—'
   const clsLabel = myStudent ? `${myStudent.cls || '—'} (${myStudent.sec || '—'})` : (first?.cls || '—')
+  const totalAmount = rows.reduce((a, r) => a + Number(r.amount || 0), 0)
+  const totalPaid = rows.reduce((a, r) => a + Number(r.paid || 0), 0)
+  const totalDue = rows.reduce((a, r) => a + (r.amount - r.paid), 0)
   return (
     <>
       <PageHead
         title="আমার ইনভয়েস / Invoice List"
         sub={`${who} · ${clsLabel} · Session ${db.settings.session || '—'}`}
-        actions={<button className="btn" onClick={() => window.print()}><Icon name="print" size={15} /> Print</button>}
+        actions={<button className="btn" onClick={() => print(
+          <PrintDoc db={db} title="ইনভয়েস তালিকা / Invoice List" meta={`${rows.length} invoices`}>
+            <PrintTable
+              head={['Invoice', 'Student', 'Class', 'Head', 'Amount', 'Paid', 'Due', 'Status']}
+              rows={rows.map((r) => [r.id, r.student, r.cls, r.head, money(r.amount), money(r.paid), money(r.amount - r.paid), r.status])}
+              align={['left', 'left', 'left', 'left', 'right', 'right', 'right', 'left']}
+              foot={['', '', '', 'Total', money(totalAmount), money(totalPaid), money(totalDue), '']}
+            />
+          </PrintDoc>,
+          'Invoice List'
+        )}><Icon name="print" size={15} /> Print</button>}
       />
       <div className="stats">
         <Stat label="মোট ইনভয়েস" value={db.invoices.length} icon={<Icon name="doc" size={20} />} />
@@ -234,7 +249,7 @@ export function Invoices() {
                   <td><b>{r.id}</b></td><td>{r.head}</td><td>{money(r.amount)}</td><td>{money(r.paid)}</td>
                   <td><b>{money(r.amount - r.paid)}</b></td>
                   <td><StatusBadge status={r.status} /></td>
-                  <td><button className="btn sm" onClick={() => (r.status === 'Paid' ? downloadReceipt(r, db, toast) : toast('উপরের Collect থেকে পেমেন্ট নিন', 'error'))}>{r.status === 'Paid' ? 'Receipt' : 'Pay Now'}</button></td>
+                  <td><button className="btn sm" onClick={() => (r.status === 'Paid' ? downloadReceipt(r, db, print) : toast('উপরের Collect থেকে পেমেন্ট নিন', 'error'))}>{r.status === 'Paid' ? 'Receipt' : 'Pay Now'}</button></td>
                 </tr>
               ))}
             </tbody>
@@ -248,6 +263,7 @@ export function Invoices() {
 export function MyPayments() {
   const { toast } = useApp()
   const { db, collectFee, myInvoices, myStudent } = useData()
+  const print = usePrint()
   const [step, setStep] = useState(1)
   const [method, setMethod] = useState('bKash')
   /* only the signed-in student's/child's invoices — never another family's */
@@ -345,24 +361,26 @@ export function MyPayments() {
               <h4 style={{ fontSize: 16 }}>পেমেন্ট সফল হয়েছে</h4>
               <p className="hint" style={{ marginTop: 6 }}>TRX-{Date.now().toString().slice(-6)} · {money(total)} · {method}</p>
               <div style={{ display: 'flex', gap: 9, marginTop: 16 }}>
-                <button className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => {
-                  const lines = [
-                    `Receipt · ${db.settings?.name || 'School'}`,
-                    `Student: ${payer}`,
-                    `Method: ${method}`,
-                    `Total: ${money(total)}`,
-                    `Date: ${new Date().toLocaleString('en-GB')}`,
-                    '',
-                    ...dueRows.map((r) => `${r.id} · ${r.head} · ${money(r.amount - r.paid)}`),
-                  ].join('\n')
-                  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' })
-                  const a = document.createElement('a')
-                  a.href = URL.createObjectURL(blob)
-                  a.download = `receipt-${Date.now()}.txt`
-                  a.click()
-                  URL.revokeObjectURL(a.href)
-                  toast('রিসিট ডাউনলোড হয়েছে')
-                }}>Download Receipt</button>
+                <button className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => print(
+                  <PrintDoc db={db} title="ফি রিসিট / Fee Receipt" meta={payer || 'Student'}>
+                    <PrintKV pairs={[
+                      ['শিক্ষার্থী / Student', payer || '—'],
+                      ['মাধ্যম / Method', method],
+                      ['মোট / Total', money(total)],
+                      ['তারিখ / Date', new Date().toLocaleDateString('en-GB')],
+                    ]} />
+                    <div className="pd-mt">
+                      <PrintTable
+                        head={['Invoice', 'Head', 'Amount']}
+                        rows={dueRows.map((r) => [r.id, r.head, money(r.amount - r.paid)])}
+                        align={['left', 'left', 'right']}
+                      />
+                    </div>
+                    <p className="pd-mt pd-amount">মোট পরিশোধিত: {money(total)}</p>
+                    <div className="pd-sign"><span>অভিভাবক</span><span>আদায়কারী</span></div>
+                  </PrintDoc>,
+                  'Fee Receipt'
+                )}>Download Receipt</button>
                 <button className="btn primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setStep(1)}>Done</button>
               </div>
             </div>

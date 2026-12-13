@@ -65,6 +65,8 @@ service cloud.firestore {
 
     // online admission form — a signed-out visitor may CREATE one admission row
     // (only docs in the `admissions` slice). read/update/delete stay admin-only.
+    // online MCQ exam attempts likewise: a signed-out student may CREATE one
+    // `examSubmissions` row; read/update/delete stay admin-only.
     match /schools/{school}/data/{docId} {
       allow create: if request.resource.data.__k == 'admissions'
         && request.resource.data.id is string
@@ -74,6 +76,15 @@ service cloud.firestore {
         && request.resource.data.mobile is string
         && request.resource.data.mobile.size() >= 6
         && request.resource.data.mobile.size() <= 20;
+
+      allow create: if request.resource.data.__k == 'examSubmissions'
+        && request.resource.data.examId is string
+        && request.resource.data.examId.size() > 0
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.score is number
+        && request.resource.data.total is number;
     }
 
     // public registration form schema — readable by the signed-out /register page,

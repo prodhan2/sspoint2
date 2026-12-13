@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import './styles.css'
 import { AppProvider } from './context/AppContext'
 import { DataProvider } from './context/DataContext'
+import { PrintProvider } from './lib/print'
 import App from './App'
 import { startTableLabels } from './lib/tableLabels'
 
@@ -14,7 +15,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>
     <AppProvider>
       <DataProvider>
-        <App />
+        <PrintProvider>
+          <App />
+        </PrintProvider>
       </DataProvider>
     </AppProvider>
   </BrowserRouter>

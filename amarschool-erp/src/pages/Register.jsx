@@ -148,7 +148,7 @@ export default function Register() {
               ) : (
                 <>
                   {[...locked, ...dynamic].map((f) => (
-                    <FieldInput key={f.key} field={f} value={data[f.key]} onChange={(v) => setField(f.key, v)} />
+                    <FieldInput key={f.key} field={f} value={data[f.key] ?? f.defaultValue ?? ''} onChange={(v) => setField(f.key, v)} />
                   ))}
                   <p className="hint" style={{ margin: '6px 0 0' }}>এই Gmail দিয়েই পরে লগইন করবেন।</p>
 

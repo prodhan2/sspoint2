@@ -8,6 +8,8 @@ import Shell from './components/Shell'
 import Login from './pages/Login'
 import PublicForm from './pages/PublicForm'
 import Register from './pages/Register'
+import PublicExam from './pages/PublicExam'
+import OnlineExam from './pages/OnlineExam'
 import Dashboard from './pages/Dashboard'
 import Students, { AddStudent, Promotion } from './pages/Students'
 import Teachers from './pages/Teachers'
@@ -165,6 +167,8 @@ export default function App() {
       <Route path="/f/:formId" element={<PublicForm />} />
       {/* public — legacy admission link kept alive, resolves to the admission form */}
       <Route path="/admissions/new" element={<PublicForm kind="admission" />} />
+      {/* public — admin-built online MCQ exam by its unique id (/x/<id>) */}
+      <Route path="/x/:examId" element={<PublicExam />} />
       {/* public — student/teacher self-registration hub (pending admin approval) */}
       <Route path="/register" element={<Register />} />
       {!user ? (
@@ -201,6 +205,7 @@ export default function App() {
         <Route path="exam/results" element={<RoleGuard path="/exam/results"><Results /></RoleGuard>} />
         <Route path="exam/marks" element={<RoleGuard path="/exam/marks"><MarksEntry /></RoleGuard>} />
         <Route path="exam/publish" element={<RoleGuard path="/exam/publish"><ResultPublish /></RoleGuard>} />
+        <Route path="online-exam" element={<RoleGuard path="/online-exam"><OnlineExam /></RoleGuard>} />
         <Route path="online-classes" element={<RoleGuard path="/online-classes"><OnlineClasses /></RoleGuard>} />
         <Route path="library" element={<RoleGuard path="/library"><Library /></RoleGuard>} />
         <Route path="id-cards" element={<RoleGuard path="/id-cards"><IdCards /></RoleGuard>} />

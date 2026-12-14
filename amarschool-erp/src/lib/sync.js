@@ -5,7 +5,7 @@
    Writes are debounced, batched, and idempotent (upsert by id).
    ───────────────────────────────────────────────────────────── */
 import {
-  fsList, fsPut, fsDelete, fsClear, fsGetSingleton, fsSetSingleton, SCHOOL_ID, DB_DEBUG,
+  fsList, fsPut, fsDelete, fsClear, fsGetSingleton, fsSetSingleton, subscribeSlice, SCHOOL_ID, DB_DEBUG,
 } from './firebase'
 
 /* store key -> collection marker (all slices live in Firestore now) */
@@ -16,6 +16,17 @@ export const TABLE_MAP = {
 
 /* plain values (true/false/number/string) kept as a single document */
 export const SCALAR_KEYS = new Set(['resultPublished', 'smsBalance'])
+
+/* every slice that mirrors to Firestore — must match DataContext.CLOUD_KEYS */
+export const ALL_KEYS = [
+  'students', 'teachers', 'invoices', 'exams', 'notices', 'users', 'audit', 'sms',
+  'subjects', 'feeHeads', 'payroll', 'expenses', 'leaves', 'assignments', 'admissions',
+  'certificates', 'scholarships', 'library', 'inventory', 'events', 'feedback',
+  'onlineClasses', 'alumni', 'transport', 'hostel', 'gate', 'backups', 'branches',
+  'results', 'attendance', 'classes', 'meals', 'routine', 'examSubmissions',
+  'syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school', 'notifConfig',
+  'preferences', 'rolesMatrix',
+]
 
 /* ── document id rules ─────────────────────────────────────── */
 /* objects / scalars (settings, school, resultPublished, smsBalance, …) get a stable doc id */
@@ -132,8 +143,18 @@ export const clearDocs = async (key) => {
   await fsClear(key)
 }
 
-/* realtime: Firestore listeners are attached lazily per slice in DataContext */
-export const subscribeTables = () => () => {}
+/* realtime: one onSnapshot listener per slice. When a doc changes in Firestore
+   (another tab/device edit), the callback fires with the slice key so DataContext
+   can re-fetch and update local state. Returns a single unsubscribe. */
+export const subscribeTables = (onChange) => {
+  const unsubs = []
+  for (const key of ALL_KEYS) {
+    try {
+      unsubs.push(subscribeSlice(key, () => onChange(key)))
+    } catch { /* listener failed — skip this slice */ }
+  }
+  return () => unsubs.forEach((u) => { try { u() } catch {} })
+}
 
 export const fetchSettings = async () => {
   const v = await fsGetSingleton('settings')

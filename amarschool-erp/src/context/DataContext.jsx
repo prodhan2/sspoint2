@@ -4,7 +4,6 @@ import {
   fetchCollection, pushCollection, fetchSettings, saveSettings as saveSettingsCloud, subscribeTables,
   bulkSeed as bulkSeedToCloud, clearDocs, syncNow, flushOutbox, outboxSize,
 } from '../lib/sync'
-import { fsGetSingleton } from '../lib/firebase'
 
 /**
  * Live in-browser data store.
@@ -55,13 +54,13 @@ const CLOUD_KEYS = [
   'onlineClasses', 'alumni', 'transport', 'hostel', 'gate', 'backups', 'branches',
   'results', 'attendance', 'classes', 'meals', 'routine', 'examSubmissions',
   /* erp_docs singletons (objects / scalars) */
-  'syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school', 'notifConfig', 'preferences',
+  'syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school', 'notifConfig', 'preferences', 'rolesMatrix',
 ]
 
 /* cloud -> local hydration (collections merge by id, singletons replace) */
-const SINGLETONS = new Set(['syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school', 'routine', 'meals', 'notifConfig', 'preferences'])
+const SINGLETONS = new Set(['syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school', 'routine', 'meals', 'notifConfig', 'preferences', 'rolesMatrix'])
 /* these are single OBJECTS; `notifications` is one doc that legitimately holds an array */
-const OBJ_SINGLETONS = new Set(['syllabus', 'school', 'routine', 'meals', 'notifConfig', 'preferences'])
+const OBJ_SINGLETONS = new Set(['syllabus', 'school', 'routine', 'meals', 'notifConfig', 'preferences', 'rolesMatrix'])
 
 export function DataProvider({ children }) {
   const { user, toast } = useApp()
@@ -99,8 +98,6 @@ export function DataProvider({ children }) {
           }),
         )
         const settings = await fetchSettings()
-        const rm = await fsGetSingleton('rolesMatrix')
-        if (rm) cloud.rolesMatrix = rm
         if (dead) return
         for (const k of Object.keys(cloud)) pushed.current[k] = JSON.stringify(cloud[k] ?? null)
         /* a slice that has never been written to Firestore yet stays EMPTY — it is created

@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth'
 import {
   getFirestore, doc, getDoc, setDoc, addDoc, collection, getDocs, deleteDoc,
-  query, where,
+  query, where, onSnapshot,
 } from 'firebase/firestore'
 import { normalizeForms } from './forms'
 import { normalizeExams } from './exams'
@@ -223,6 +223,44 @@ export const fsGetSingleton = async (key) => {
 }
 export const fsSetSingleton = async (key, value) => {
   await setDoc(doc(db, 'schools', SCHOOL_ID, 'singles', key), { value }, { merge: true })
+}
+
+/* ── realtime: subscribe to one slice (array collection or singleton) ──
+   callback receives the parsed rows (array) or value (object/scalar).
+   Returns an unsubscribe function. Permission/network errors are swallowed
+   so a non-admin or offline tab does not crash. */
+const SINGLETON_KEYS = new Set([
+  'syllabus', 'notifications', 'resultPublished', 'smsBalance', 'school',
+  'routine', 'meals', 'notifConfig', 'preferences', 'settings', 'rolesMatrix',
+])
+export const subscribeSlice = (key, callback) => {
+  try {
+    if (SINGLETON_KEYS.has(key)) {
+      return onSnapshot(
+        doc(db, 'schools', SCHOOL_ID, 'singles', key),
+        (snap) => {
+          const v = snap.exists() ? snap.data()?.value : null
+          callback(v)
+        },
+        () => { /* permission/network error — ignore */ },
+      )
+    }
+    return onSnapshot(
+      query(root(), where('__k', '==', key)),
+      (snap) => {
+        const out = []
+        snap.forEach((d) => {
+          const v = d.data() || {}
+          const { __k, __id, ...rest } = v
+          out.push({ ...rest, id: __id ?? d.id })
+        })
+        callback(out)
+      },
+      () => { /* ignore */ },
+    )
+  } catch {
+    return () => {}
+  }
 }
 
 /* ── public admission form ────────────────────────────────────

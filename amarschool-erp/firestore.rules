@@ -19,7 +19,8 @@ service cloud.firestore {
         && request.auth.token.email in [
              'ru.cse29@gmail.com',
              'radha@cmsc.edu.bd',
-             'principal@cmsc.edu.bd'
+             'principal@cmsc.edu.bd',
+             'royradha92@gmail.com'
            ];
     }
 

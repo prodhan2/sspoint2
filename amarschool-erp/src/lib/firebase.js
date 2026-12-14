@@ -32,7 +32,7 @@ export const DB_DEBUG = (() => { try { return sessionStorage.getItem('sspoint_db
 export const ADMIN_COLLECTION = 'admins'
 
 /* Google accounts allowed to become admins (Firestore admins/__policy also lists them) */
-export const ALLOWED_ADMIN_EMAILS = ['ru.cse29@gmail.com', 'radha@cmsc.edu.bd', 'principal@cmsc.edu.bd']
+export const ALLOWED_ADMIN_EMAILS = ['ru.cse29@gmail.com', 'radha@cmsc.edu.bd', 'principal@cmsc.edu.bd', 'royradha92@gmail.com']
 export const isAllowedEmail = (email) => ALLOWED_ADMIN_EMAILS.includes(String(email || '').toLowerCase())
 
 const app = initializeApp(firebaseConfig)

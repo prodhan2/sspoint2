@@ -20,7 +20,8 @@ service cloud.firestore {
              'ru.cse29@gmail.com',
              'radha@cmsc.edu.bd',
              'principal@cmsc.edu.bd',
-             'royradha92@gmail.com'
+             'royradha92@gmail.com',
+             'ru.cse29.1@gmail.com'
            ];
     }
 

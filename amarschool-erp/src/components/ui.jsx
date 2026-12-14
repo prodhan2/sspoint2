@@ -80,16 +80,18 @@ export function Stat({ label, value, icon, tone = '#eaf1ff', color = '#2a5298', 
   return (
     <div className="stat">
       <div className="si" style={{ background: tone, color }}>{icon}</div>
-      <small>{label}</small>
-      <h3>{value}</h3>
-      {delta && (
-        <span className={`delta ${deltaDir === 'up' ? 'up' : 'down'}`}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={deltaDir === 'up' ? 'M12 19V5 M6 11l6-6 6 6' : 'M12 5v14 M6 13l6 6 6-6'} />
-          </svg>
-          {delta}
-        </span>
-      )}
+      <div className="stat-body">
+        <small>{label}</small>
+        <h3>{value}</h3>
+        {delta && (
+          <span className={`delta ${deltaDir === 'up' ? 'up' : 'down'}`}>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={deltaDir === 'up' ? 'M12 19V5 M6 11l6-6 6 6' : 'M12 5v14 M6 13l6 6 6-6'} />
+            </svg>
+            {delta}
+          </span>
+        )}
+      </div>
     </div>
   )
 }
